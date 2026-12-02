@@ -32,6 +32,8 @@ class GuiAudioBackend : public platform::AudioBackend {
     [[nodiscard]] float volume() const;
 
   private:
+    friend struct MapperBusGuiTestAccess;
+
     std::unique_ptr<platform::AudioBackend> primary_;
     std::unique_ptr<platform::AudioBackend> fallback_;
     platform::AudioBackend* active_ = nullptr;

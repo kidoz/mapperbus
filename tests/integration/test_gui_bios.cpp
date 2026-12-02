@@ -84,6 +84,24 @@ struct MapperBusGuiTestAccess {
     static auto tabs(MapperBusGuiController& gui) {
         return gui.settings_tabs_;
     }
+    static auto frame_accumulator(const MapperBusGuiController& gui) {
+        return gui.frame_accumulator_;
+    }
+    static void set_last_tick_time(MapperBusGuiController& gui,
+                                   std::chrono::steady_clock::time_point time) {
+        gui.last_tick_time_ = time;
+    }
+    static bool install_realtime_audio(MapperBusGuiController& gui,
+                                       std::unique_ptr<platform::AudioBackend> backend) {
+        gui.audio_backend_->primary_ = std::move(backend);
+        return static_cast<bool>(gui.session_->apply_audio_settings(gui.configuration_.audio));
+    }
+    static bool uses_realtime_audio(const MapperBusGuiController& gui) {
+        return gui.audio_backend_->uses_realtime_output();
+    }
+    static int audio_low_watermark(const MapperBusGuiController& gui) {
+        return gui.actions_->audio_low_watermark_samples();
+    }
 };
 
 namespace {
@@ -990,6 +1008,77 @@ TEST_CASE("GUI session hotkeys yield to a keyboard cartridge and return after a 
     REQUIRE_FALSE(Access::snapshot(*fixture.gui).paused);
     press(nk::KeyCode::P);
     CHECK(Access::snapshot(*fixture.gui).paused);
+}
+
+TEST_CASE("GUI audio preroll does not stall subsequent wall-clock frames", "[gui][audio]") {
+    class FakeRealtimeAudio final : public platform::AudioBackend {
+      public:
+        bool initialize(int sample_rate, int buffer_size, int channels) override {
+            rate_ = sample_rate;
+            buffer_frames_ = buffer_size;
+            channels_ = std::max(1, channels);
+            queued_ = 0;
+            return true;
+        }
+        void queue_samples(std::span<const float> samples) override {
+            queued_ += static_cast<int>(samples.size()) / channels_;
+        }
+        void shutdown() override {
+            queued_ = 0;
+        }
+        int queued_samples() const override {
+            return queued_;
+        }
+        int actual_sample_rate() const override {
+            return rate_;
+        }
+        int buffer_size_frames() const override {
+            return buffer_frames_;
+        }
+        void clear() override {
+            queued_ = 0;
+        }
+
+        int queued_ = 0;
+
+      private:
+        int rate_ = 96000;
+        int buffer_frames_ = 2048;
+        int channels_ = 1;
+    };
+
+    Fixture fixture(SettingsMode::Saved);
+    auto& gui = *fixture.gui;
+    auto backend = std::make_unique<FakeRealtimeAudio>();
+    auto* device = backend.get();
+    REQUIRE(Access::install_realtime_audio(gui, std::move(backend)));
+    REQUIRE(Access::uses_realtime_audio(gui));
+
+    const int low_watermark = Access::audio_low_watermark(gui);
+    REQUIRE(low_watermark >= 2048);
+
+    // Resume with an empty audio queue and zero wall-clock debt so preroll
+    // advances multiple frames ahead of the frame clock to reach the reserve.
+    device->queued_ = 0;
+    Access::set_last_tick_time(gui, std::chrono::steady_clock::now());
+    fixture.action("emu.pause");
+    REQUIRE_FALSE(Access::snapshot(gui).paused);
+    fixture.wait([&] { return device->queued_ >= low_watermark; });
+
+    // Preroll must not leave negative debt in frame_accumulator_; otherwise
+    // wall-clock pacing stalls until the device drains below low_watermark.
+    CHECK(Access::frame_accumulator(gui) >= std::chrono::nanoseconds{0});
+
+    // Pin the queue right at low_watermark so needs_audio_preroll() is false,
+    // advance one frame of wall-clock time, and verify the next tick steps.
+    device->queued_ = low_watermark;
+    const auto cycles_before = Access::cycles(gui);
+    Access::set_last_tick_time(gui,
+                               std::chrono::steady_clock::now() - std::chrono::milliseconds(18));
+    std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    fixture.loop.poll();
+    CHECK(Access::cycles(gui) > cycles_before);
+    CHECK(device->queued_ > low_watermark);
 }
 
 } // namespace

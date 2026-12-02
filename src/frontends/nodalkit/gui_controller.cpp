@@ -1201,7 +1201,11 @@ MapperBusGuiController::MapperBusGuiController(
                 break;
             }
 
-            frame_accumulator_ -= target_frame_duration;
+            // Audio preroll can advance frames ahead of the wall clock. Do not
+            // carry negative debt into frame_accumulator_, or wall-clock pacing
+            // stalls until the queue drains back down to the low watermark.
+            frame_accumulator_ =
+                std::max(frame_accumulator_ - target_frame_duration, std::chrono::nanoseconds{0});
             ++steps;
         }
         // Catch-up/preroll may advance several frames before the event loop
