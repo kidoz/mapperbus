@@ -1,15 +1,43 @@
 # Maintainer: Aleksandr Pavlov <ckidoz@gmail.com>
 pkgname=mapperbus
-pkgver=0.1.0
+pkgver=0.7.0.r1.g5dd2e2a
 pkgrel=1
 pkgdesc='NES emulator with SDL3, CLI, and NodalKit GUI frontends'
 arch=('x86_64')
 url='https://github.com/kidoz/mapperbus'
 license=('MIT')
 depends=('libarchive' 'gcc-libs' 'sdl3' 'wayland' 'libxkbcommon' 'freetype2' 'fontconfig' 'harfbuzz' 'glib2' 'vulkan-icd-loader')
-makedepends=('git' 'meson' 'ninja' 'pkgconf' 'wayland-protocols' 'glslang' 'vulkan-headers')
-source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+makedepends=('git' 'meson>=1.11.0' 'ninja' 'pkgconf' 'wayland-protocols' 'glslang' 'vulkan-headers')
+
+# Packaged revision: main after the v0.7.0 tag (includes the GUI audio pacing fix).
+_commit=5dd2e2a00d0fd5b26fd71c26b154f25ff2506989
+# Keep in sync with subprojects/nodalkit.wrap.
+_nodalkit_commit=2deca63b604e4234b29ce10e1cd33971b8bed2fc
+# Keep in sync with subprojects/catch2.wrap.
+_catch2_ver=3.16.1
+
+source=("$pkgname-$pkgver.tar.gz::$url/archive/$_commit.tar.gz"
+        "nodalkit::git+https://github.com/kidoz/nodalkit.git#commit=$_nodalkit_commit"
+        "Catch2-$_catch2_ver.tar.gz::https://github.com/catchorg/Catch2/archive/v$_catch2_ver.tar.gz")
+sha256sums=('05532ad135e6ea501eee61485c986b2dfb04ff859c87b863dc688b7da2d1b688'
+            'SKIP'
+            'd16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d')
+
+prepare() {
+    cd "$srcdir"
+    if [[ -d "mapperbus-$_commit" ]]; then
+        mv "mapperbus-$_commit" "$pkgname-$pkgver"
+    fi
+
+    cd "$pkgname-$pkgver"
+
+    # arch-meson configures with --wrap-mode=nodownload, so satisfy the
+    # subproject wraps from the pinned sources instead of the network.
+    rm -rf subprojects/nodalkit
+    cp -a "$srcdir/nodalkit" subprojects/nodalkit
+    mkdir -p subprojects/packagecache
+    cp "$srcdir/Catch2-$_catch2_ver.tar.gz" subprojects/packagecache/
+}
 
 build() {
     cd "$pkgname-$pkgver"
@@ -19,7 +47,9 @@ build() {
         -Denable_nodalkit_gui=true \
         -Dvulkan_shaders=enabled \
         -Denable_tests=false
-    meson compile -C build
+    # The GUI target pulls in the bundled NodalKit library. Naming the three
+    # frontends avoids also building NodalKit's examples and test binaries.
+    meson compile -C build mapperbus-sdl3 mapperbus-cli mapperbus-gui
 }
 
 package() {
