@@ -388,9 +388,10 @@ TEST_CASE("Async state save and load preserve pause state and serialized control
     const auto before = session.emulator().save_state();
     const auto path = session.state_path_for_slot(4);
     AsyncStateIO io;
-    REQUIRE(io.save(session.emulator_handle(), path));
+    REQUIRE(session.start_state_save(io, path));
     CHECK_FALSE(io.cancel());
     REQUIRE(wait_for_state(io));
+    session.finish_background_persistence({});
     CHECK(session.emulator().save_state() == before);
     REQUIRE(session.step_frame() == TickResult::FrameAdvanced);
     REQUIRE(io.load(StateLoadRequest{path, {}}));
@@ -558,8 +559,10 @@ TEST_CASE("Failed async state writes retain both the prior slot and paused game"
     REQUIRE(fixture.session.save_state(2));
     // The existing slot is a regular file, so its child cannot be opened.
     AsyncStateIO io;
-    REQUIRE(io.save(fixture.session.emulator_handle(), path + "/blocked"));
-    CHECK_FALSE(wait_for_state(io));
+    REQUIRE(fixture.session.start_state_save(io, path + "/blocked"));
+    auto result = wait_for_state(io);
+    REQUIRE_FALSE(result);
+    fixture.session.finish_background_persistence(std::unexpected(result.error()));
     CHECK(fixture.session.emulator().save_state() == before);
     CHECK(fixture.session.paused());
     auto saved = core::read_binary_file_capped(path, core::Emulator::kMaxStateBytes, "state");
@@ -581,8 +584,9 @@ TEST_CASE("Async FDS snapshots persist dirty disks before serializing adapter st
     REQUIRE(session.emulator().fds().dirty());
     const auto path = fixture.root / "fds.state";
     AsyncStateIO io;
-    REQUIRE(io.save(session.emulator_handle(), path.string()));
+    REQUIRE(session.start_state_save(io, path.string()));
     REQUIRE(wait_for_state(io));
+    session.finish_background_persistence({});
     CHECK_FALSE(session.emulator().fds().dirty());
     CHECK(std::filesystem::exists(changes));
     CHECK(session.emulator().fds().disk_image()[75] == 42);
@@ -613,9 +617,10 @@ TEST_CASE("Async FDS persistence failures retain dirty data and the previous sta
     const std::vector<core::Byte> previous{1, 2, 3};
     fixture.write(path, previous);
     AsyncStateIO io;
-    REQUIRE(io.save(session.emulator_handle(), path.string()));
+    REQUIRE(session.start_state_save(io, path.string()));
     auto saved = wait_for_state(io);
     REQUIRE_FALSE(saved);
+    session.finish_background_persistence(std::unexpected(saved.error()));
     CHECK(session.emulator().fds().dirty());
     CHECK(session.emulator().fds().disk_image()[75] == 42);
     CHECK(session.emulator().cpu().cycles() == cycles);
@@ -1116,10 +1121,19 @@ TEST_CASE("The GUI session keeps advancing while an FDS autosave is blocked",
     REQUIRE(session.tick() == TickResult::FrameAdvanced);
     CHECK(session.emulator().cpu().cycles() > cycles);
     change_fds_payload(session.emulator().fds(), 43);
-    auto fence = session.begin_background_persistence();
     AsyncStateIO states;
     const auto snapshot = fixture.root / "latest.state";
-    REQUIRE(states.save(session.emulator_handle(), snapshot.string(), std::move(fence)));
+    REQUIRE_FALSE(session.start_state_save(states, snapshot.string()));
+    session.set_paused(true);
+    REQUIRE(session.start_state_save(states, snapshot.string()));
+    session.set_paused(false);
+    CHECK(session.paused());
+    CHECK(session.tick() == TickResult::Paused);
+    CHECK(session.step_frame() == TickResult::Paused);
+    CHECK_FALSE(session.close_rom());
+    CHECK_FALSE(session.apply_audio_settings(session.audio_settings()));
+    BackgroundTask<void> close;
+    CHECK_FALSE(session.start_close_save(close));
     CHECK_FALSE(states.poll());
     gate->release();
     auto saved = wait_for_state(states);
@@ -1136,8 +1150,7 @@ TEST_CASE("The GUI session keeps advancing while an FDS autosave is blocked",
     change_fds_payload(session.emulator().fds(), 44);
     const auto blocked = fixture.root / "blocked";
     std::filesystem::create_directory(blocked);
-    auto second_fence = session.begin_background_persistence();
-    REQUIRE(states.save(session.emulator_handle(), blocked.string(), std::move(second_fence)));
+    REQUIRE(session.start_state_save(states, blocked.string()));
     auto failed_state = wait_for_state(states);
     REQUIRE_FALSE(failed_state);
     session.finish_background_persistence(std::unexpected(failed_state.error()));
@@ -1175,6 +1188,21 @@ TEST_CASE("An exclusive-save start failure keeps tracking the original snapshot 
     REQUIRE(*final);
     machine.acknowledge_disk_save(**final);
     CHECK_FALSE(machine.fds().dirty());
+}
+
+TEST_CASE("Quitting a paused empty session can complete persistence", "[app][async]") {
+    StateFixture fixture;
+    auto& session = fixture.session;
+    REQUIRE(session.initialize());
+    session.set_paused(true);
+    AsyncStateIO io;
+    CHECK_FALSE(session.start_state_save(io, (fixture.root / "empty.state").string()));
+    BackgroundTask<void> close;
+    REQUIRE(session.start_close_save(close));
+    auto saved = wait_for_storage([&] { return close.poll(); });
+    REQUIRE(saved);
+    session.finish_background_persistence(saved);
+    CHECK_FALSE(session.persistence_active());
 }
 
 TEST_CASE("An FDS export owns headerless bytes while emulation and edits continue",

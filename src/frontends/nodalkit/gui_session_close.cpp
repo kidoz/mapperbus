@@ -94,16 +94,9 @@ void MapperBusGuiController::start_close_save() {
     close_save_dialog_->set_content(FixedWidthSlot::create(440.0F, content));
     close_save_dialog_->present(window_);
     refresh_ui();
-    auto fence = session_->begin_background_persistence();
-    auto started = close_save_task_.start(
-        [machine = session_->emulator_handle(), fence = std::move(fence)] {
-            fence();
-            return machine->flush_persistent_data();
-        },
-        false);
+    auto started = session_->start_close_save(close_save_task_);
     close_saving_ = started.has_value();
     if (!started) {
-        session_->cancel_background_persistence();
         show_close_error(started.error());
     }
 }

@@ -10,8 +10,7 @@
 namespace mapperbus::frontend {
 
 bool MapperBusGuiController::machine_worker_active() const {
-    return close_saving_ || rom_loader_.phase() == app::AsyncRomLoader::Phase::Saving ||
-           state_io_.phase() == app::AsyncStateIO::Phase::Saving;
+    return session_ && session_->persistence_active();
 }
 
 void MapperBusGuiController::begin_state_operation(int slot, bool save) {
@@ -63,11 +62,7 @@ void MapperBusGuiController::begin_state_operation(int slot, bool save) {
 
     core::Result<void> started;
     if (save) {
-        auto fence = session_->begin_background_persistence();
-        started = state_io_.save(
-            session_->emulator_handle(), pending_state_operation_->path, std::move(fence));
-        if (!started)
-            session_->cancel_background_persistence();
+        started = session_->start_state_save(state_io_, pending_state_operation_->path);
     } else {
         app::StateLoadRequest request{
             pending_state_operation_->path, {}, session_->emulator().state_size_limit()};

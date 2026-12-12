@@ -859,9 +859,10 @@ TEST_CASE("Async replacement saves outgoing RAM before reopening and resumes the
     const auto before = session.emulator().save_state();
     const auto identity = session.game_identity();
     AsyncRomLoader loader;
-    REQUIRE(loader.save_current(session.emulator_handle()));
+    REQUIRE(session.start_rom_save(loader));
     CHECK_FALSE(loader.cancel());
     REQUIRE(wait_for_rom(loader));
+    session.finish_background_persistence({});
     CHECK(session.emulator().save_state() == before);
     RomLoadRequest request;
     request.path = (fixture.root / "missing.nes").string();

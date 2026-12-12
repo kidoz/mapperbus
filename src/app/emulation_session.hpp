@@ -24,6 +24,8 @@
 namespace mapperbus::app {
 
 struct PreparedRom;
+class AsyncStateIO;
+class AsyncRomLoader;
 
 enum class TickResult {
     FrameAdvanced,
@@ -53,10 +55,6 @@ class EmulationSession {
     core::Result<void> load_rom(const std::string& rom_path);
     /// Adopt media prepared off-thread after the paused outgoing machine has been saved.
     void adopt_rom(PreparedRom media);
-    /// The caller must pause and avoid all machine access while a worker saves this handle.
-    [[nodiscard]] std::shared_ptr<core::Emulator> emulator_handle() const {
-        return emulator_;
-    }
     core::Result<void> close_rom();
     [[nodiscard]] core::Result<void> flush_disk_changes();
     /// GUI opts in; synchronous consumers retain their existing save semantics.
@@ -68,13 +66,15 @@ class EmulationSession {
     [[nodiscard]] bool disk_save_pending() const {
         return disk_saver_.busy();
     }
-    [[nodiscard]] PersistenceFence begin_background_persistence() {
-        return disk_saver_.begin_handoff();
+    /// Hand off a paused machine to one exclusive writer. Poll its completion
+    /// before calling finish_background_persistence on the session thread.
+    [[nodiscard]] core::Result<void> start_state_save(AsyncStateIO& io, std::string path);
+    [[nodiscard]] core::Result<void> start_rom_save(AsyncRomLoader& loader);
+    [[nodiscard]] core::Result<void> start_close_save(BackgroundTask<void>& task);
+    [[nodiscard]] bool persistence_active() const {
+        return disk_saver_.handed_off();
     }
     void finish_background_persistence(const core::Result<void>& result);
-    void cancel_background_persistence() {
-        disk_saver_.cancel_handoff();
-    }
     [[nodiscard]] const std::string& disk_save_error() const {
         return disk_save_error_;
     }
@@ -105,21 +105,29 @@ class EmulationSession {
     void set_paused(bool paused);
     void set_region(core::Region region);
     void set_controller_timing(core::ControllerTiming timing) {
+        if (persistence_active())
+            return;
         if (emulator_->controller_timing() != timing)
             clear_rewind();
         emulator_->set_controller_timing(timing);
     }
     void set_expansion_controllers(core::Byte ports) {
+        if (persistence_active())
+            return;
         if (emulator_->expansion_controllers() != ports)
             clear_rewind();
         emulator_->set_expansion_controllers(ports);
     }
     void set_controller_mode(core::ControllerMode mode) {
+        if (persistence_active())
+            return;
         if (emulator_->controller_mode() != mode)
             clear_rewind();
         emulator_->set_controller_mode(mode);
     }
     void set_controller_wiring(core::ControllerWiring wiring) {
+        if (persistence_active())
+            return;
         if (emulator_->controller_wiring() != wiring)
             clear_rewind();
         emulator_->set_controller_wiring(wiring);
@@ -204,6 +212,8 @@ class EmulationSession {
     [[nodiscard]] int audio_low_watermark_samples() const;
     [[nodiscard]] int audio_high_watermark_samples() const;
 
+    /// Session-thread access only, valid until the next media change or
+    /// persistence handoff. Do not retain references across either operation.
     core::Emulator& emulator() {
         return *emulator_;
     }
@@ -212,6 +222,7 @@ class EmulationSession {
     }
 
   private:
+    template <class Start> core::Result<void> start_persistence(Start start);
     void finish_rewind();
     void clear_rewind();
     void after_state_restore();

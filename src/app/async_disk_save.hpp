@@ -25,6 +25,9 @@ class AsyncDiskSave {
     [[nodiscard]] const std::string& error() const {
         return error_;
     }
+    [[nodiscard]] bool handed_off() const {
+        return handed_off_;
+    }
     void clear_error() {
         error_.clear();
     }

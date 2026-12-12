@@ -44,6 +44,13 @@ backends through its constructor. It handles opening and closing cartridges,
 pause and reset, frame advancement, input synchronization, audio queueing,
 presentation, and save slots.
 
+The session hands a paused machine to one background writer at a time for a
+state save, media replacement, or shutdown. The writer waits for any earlier
+disk write before accessing the machine. The frontend polls completion and
+returns control through `finish_background_persistence`. Frame stepping and
+resume stay blocked until then. Session clients must release borrowed emulator
+references before starting a writer.
+
 This is the common behavior that both interactive frontends need. SDL3's
 `App` supplies a run loop; the NodalKit GUI integrates the session into the
 toolkit's event loop. Keeping these loops outside the core prevents toolkit

@@ -4,6 +4,7 @@
 #include <filesystem>
 
 #include "app/async_rom_loader.hpp"
+#include "app/async_state_io.hpp"
 #include "app/rom_source.hpp"
 #include "core/binary_file.hpp"
 #include "core/input/vs_cabinet.hpp"
@@ -26,11 +27,12 @@ EmulationSession::EmulationSession(std::unique_ptr<platform::VideoBackend> video
 EmulationSession::~EmulationSession() {
     // GUI Close/Quit already drained persistence. Synchronous consumers still
     // serialize teardown against a snapshot writer if they opted in directly.
-    if (background_disk_saves_) {
+    if (background_disk_saves_ && !persistence_active()) {
         if (auto saved = flush_disk_changes(); !saved)
             core::logger::error("{}", saved.error());
     }
-    suspend_live_microphone();
+    if (!persistence_active())
+        suspend_live_microphone();
     if (audio_) {
         audio_->shutdown();
     }
@@ -73,6 +75,8 @@ core::Result<void> EmulationSession::open_rom(const std::string& rom_path,
                                               const std::string& dcs_option_path,
                                               std::string_view board_profile,
                                               const CartridgeLaunchOptions& cartridge_options) {
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
     if (!initialized_) {
         auto init_result = initialize();
         if (!init_result) {
@@ -120,6 +124,8 @@ core::Result<void> EmulationSession::open_rom(const std::string& rom_path,
 }
 
 void EmulationSession::adopt_rom(PreparedRom media) {
+    if (persistence_active())
+        return;
     clear_rewind();
     // Outgoing persistence was checked by the worker. Retirement performs no I/O.
     emulator_->set_persistence_enabled(false);
@@ -140,6 +146,8 @@ void EmulationSession::adopt_rom(PreparedRom media) {
 }
 
 core::Result<void> EmulationSession::insert_disk_side(int side) {
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
     if (!emulator_->is_fds())
         return std::unexpected("No FDS game is loaded");
     if (side < 0 || side >= emulator_->fds().side_count())
@@ -151,6 +159,8 @@ core::Result<void> EmulationSession::insert_disk_side(int side) {
     return {};
 }
 core::Result<void> EmulationSession::eject_disk() {
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
     if (!emulator_->is_fds())
         return std::unexpected("No FDS game is loaded");
     if (auto saved = background_disk_saves_ ? request_disk_save() : flush_disk_changes(); !saved)
@@ -160,6 +170,8 @@ core::Result<void> EmulationSession::eject_disk() {
     return {};
 }
 core::Result<void> EmulationSession::set_disk_write_protected(bool protected_disk) {
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
     if (!emulator_->is_fds())
         return std::unexpected("No FDS game is loaded");
     clear_rewind();
@@ -170,7 +182,46 @@ core::Result<void> EmulationSession::export_disk(const std::string& path) {
     return emulator_->export_disk(path);
 }
 
+template <class Start> core::Result<void> EmulationSession::start_persistence(Start start) {
+    if (!paused_)
+        return std::unexpected("Background persistence requires a paused session");
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
+    auto started = start(disk_saver_.begin_handoff());
+    if (!started)
+        disk_saver_.cancel_handoff();
+    return started;
+}
+
+core::Result<void> EmulationSession::start_state_save(AsyncStateIO& io, std::string path) {
+    if (!rom_loaded_)
+        return std::unexpected("No ROM loaded to save state from");
+    return start_persistence([&](PersistenceFence fence) {
+        return io.save(emulator_, std::move(path), std::move(fence));
+    });
+}
+
+core::Result<void> EmulationSession::start_rom_save(AsyncRomLoader& loader) {
+    if (!rom_loaded_)
+        return std::unexpected("No ROM loaded to save");
+    return start_persistence(
+        [&](PersistenceFence fence) { return loader.save_current(emulator_, std::move(fence)); });
+}
+
+core::Result<void> EmulationSession::start_close_save(BackgroundTask<void>& task) {
+    return start_persistence([&](PersistenceFence fence) {
+        return task.start(
+            [machine = emulator_, fence = std::move(fence)] {
+                fence();
+                return machine->flush_persistent_data();
+            },
+            false);
+    });
+}
+
 core::Result<void> EmulationSession::flush_disk_changes() {
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
     auto fence = disk_saver_.begin_handoff();
     fence();
     auto result = emulator_->flush_disk_changes();
@@ -207,6 +258,8 @@ core::Result<void> EmulationSession::request_disk_save() {
 }
 
 core::Result<void> EmulationSession::retry_disk_save() {
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
     if (disk_saver_.busy())
         return std::unexpected("A disk save is already in progress");
     disk_saver_.clear_error();
@@ -215,6 +268,8 @@ core::Result<void> EmulationSession::retry_disk_save() {
 }
 
 core::Result<void> EmulationSession::close_rom() {
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
     if (!rom_loaded_)
         return {};
     finish_rewind();
@@ -241,6 +296,8 @@ core::Result<void> EmulationSession::close_rom() {
 }
 
 TickResult EmulationSession::tick(bool allow_rewind) {
+    if (persistence_active())
+        return TickResult::Paused;
     if (background_disk_saves_)
         poll_disk_saves();
     if (!running_) {
@@ -306,6 +363,8 @@ TickResult EmulationSession::tick(bool allow_rewind) {
 }
 
 TickResult EmulationSession::step_frame() {
+    if (persistence_active())
+        return TickResult::Paused;
     finish_rewind();
     if (!running_) {
         suspend_live_microphone();
@@ -330,6 +389,8 @@ TickResult EmulationSession::step_frame() {
 }
 
 void EmulationSession::reset() {
+    if (persistence_active())
+        return;
     suspend_live_microphone();
     clear_rewind();
     emulator_->reset();
@@ -338,6 +399,8 @@ void EmulationSession::reset() {
 }
 
 void EmulationSession::power_cycle() {
+    if (persistence_active())
+        return;
     if (!rom_loaded_) {
         return;
     }
@@ -350,12 +413,16 @@ void EmulationSession::power_cycle() {
 }
 
 void EmulationSession::request_stop() {
-    finish_rewind();
-    suspend_live_microphone();
+    if (!persistence_active()) {
+        finish_rewind();
+        suspend_live_microphone();
+    }
     running_ = false;
 }
 
 void EmulationSession::set_paused(bool paused) {
+    if (persistence_active())
+        return;
     if (paused == paused_) {
         return;
     }
@@ -396,6 +463,8 @@ void EmulationSession::configure_live_microphone(LiveMicrophoneSettings settings
 }
 
 void EmulationSession::set_region(core::Region region) {
+    if (persistence_active())
+        return;
     if (emulator_->region() != region)
         clear_rewind();
     emulator_->set_region(region);
@@ -418,6 +487,8 @@ int EmulationSession::audio_high_watermark_samples() const {
 }
 
 core::Result<void> EmulationSession::apply_audio_settings(const core::AudioSettings& settings) {
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
     suspend_live_microphone();
     clear_rewind();
     const auto previous_settings = audio_settings_;
@@ -465,6 +536,8 @@ std::string EmulationSession::state_path_for_slot(int slot) const {
 }
 
 core::Result<std::string> EmulationSession::state_load_path_for_slot(int slot) const {
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
     if (!rom_loaded_ || slot < 0 || slot >= kSaveStateSlotCount) {
         return std::unexpected(std::string("Load a ROM and choose a slot between 1 and 10"));
     }
@@ -478,6 +551,8 @@ core::Result<std::string> EmulationSession::state_load_path_for_slot(int slot) c
 }
 
 core::Result<void> EmulationSession::save_state(int slot) {
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
     finish_rewind();
     if (slot < 0 || slot >= kSaveStateSlotCount) {
         return std::unexpected(std::string("State slot must be between 1 and 10"));
@@ -494,6 +569,8 @@ core::Result<void> EmulationSession::save_state(int slot) {
 }
 
 core::Result<void> EmulationSession::load_state(int slot) {
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
     const auto path = state_load_path_for_slot(slot);
     if (!path) {
         return std::unexpected(path.error());
@@ -512,6 +589,8 @@ core::Result<void> EmulationSession::load_state(int slot) {
 
 core::Result<void> EmulationSession::load_state_data(std::span<const core::Byte> data,
                                                      bool allow_legacy) {
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
     if (!rom_loaded_)
         return std::unexpected("No ROM loaded to load state into");
     if (!emulator_->load_state(data, allow_legacy))

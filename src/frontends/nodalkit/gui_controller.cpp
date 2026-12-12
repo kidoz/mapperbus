@@ -2181,10 +2181,7 @@ void MapperBusGuiController::attempt_open(std::string rom_path,
     if (session_->has_cartridge()) {
         // Save before reading replacement persistence, including reopening the same game.
         present_rom_loading(true);
-        auto fence = session_->begin_background_persistence();
-        if (auto started = rom_loader_.save_current(session_->emulator_handle(), std::move(fence));
-            !started) {
-            session_->cancel_background_persistence();
+        if (auto started = session_->start_rom_save(rom_loader_); !started) {
             show_rom_load_error(started.error());
         }
     } else {
