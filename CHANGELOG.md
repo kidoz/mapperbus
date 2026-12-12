@@ -5,7 +5,7 @@ All notable changes to MapperBus are documented in this file.
 The format is based on Keep a Changelog, and this project adheres to Semantic
 Versioning.
 
-## [Unreleased]
+## [0.7.1] - 2026-12-13
 
 ### Changed
 
@@ -460,7 +460,7 @@ Versioning.
 - Initial release with the emulator core, SDL3 frontend, CPU and GPU FSR
   upscaling, and BlipBuffer-based audio output.
 
-[Unreleased]: https://github.com/kidoz/mapperbus/compare/v0.7.0...HEAD
+[0.7.1]: https://github.com/kidoz/mapperbus/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/kidoz/mapperbus/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/kidoz/mapperbus/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/kidoz/mapperbus/compare/v0.5.2...v0.6.0
