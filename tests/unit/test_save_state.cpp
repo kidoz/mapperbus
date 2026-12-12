@@ -80,6 +80,33 @@ TEST_CASE("Machine snapshots bound mapper records before external controller rep
     }
 }
 
+TEST_CASE("Cold power clears internal RAM and only committed restores discard audio",
+          "[state][power][audio]") {
+    register_builtin_mappers();
+    constexpr Byte program[]{0xA9, 42, 0x85, 0x23, 0x4C, 0x04, 0x80};
+    const auto rom = mapperbus::tests::build_ines_rom("cold-snapshot", 0, 1, 1, program);
+    Emulator machine;
+    REQUIRE(machine.load_cartridge(rom.string()));
+    machine.power_on();
+    auto initial = machine.save_state();
+    machine.step_frame();
+    REQUIRE(machine.read_cpu(0x23) == 42);
+    initial.push_back(1);
+    REQUIRE_FALSE(machine.load_state(initial));
+    float samples[4096];
+    CHECK(machine.drain_audio(samples, 4096) > 0);
+    initial.pop_back();
+    machine.step_frame();
+    REQUIRE(machine.load_state(initial));
+    CHECK(machine.drain_audio(samples, 4096) == 0);
+    machine.step_frame();
+    machine.reset();
+    CHECK(machine.read_cpu(0x23) == 42);
+    machine.power_on();
+    CHECK(machine.read_cpu(0x23) == 0);
+    std::filesystem::remove(rom);
+}
+
 TEST_CASE("Restoring a CPU snapshot restores its JAM latch", "[state][cpu]") {
     register_builtin_mappers();
     constexpr Byte program[]{0xEA, 0x02};

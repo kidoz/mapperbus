@@ -51,6 +51,9 @@ returns control through `finish_background_persistence`. Frame stepping and
 resume stay blocked until then. Session clients must release borrowed emulator
 references before starting a writer.
 
+Cold power initializes internal CPU RAM and bus latches. A soft reset preserves
+RAM. Changing region keeps the APU frame sequencer within the new period.
+
 This is the common behavior that both interactive frontends need. SDL3's
 `App` supplies a run loop; the NodalKit GUI integrates the session into the
 toolkit's event loop. Keeping these loops outside the core prevents toolkit

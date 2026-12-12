@@ -20,6 +20,14 @@ class StateReader;
 class MemoryBus {
   public:
     MemoryBus();
+    void power_on() {
+        ram_.fill(0);
+        open_bus_ = 0;
+        dma_cycles_ = 0;
+        controller_oe_ = 0;
+        controller_strobe_request_ = false;
+        adapter_reports_.fill(0xFFFFFF);
+    }
 
     const std::array<Byte, kRamSize>& internal_ram() const {
         return ram_;

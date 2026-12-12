@@ -426,6 +426,8 @@ void Emulator::power_on() {
 }
 
 void Emulator::reset_machine(bool cold_start) {
+    if (cold_start)
+        bus_.power_on();
     ppu_.reset();
     apu_.reset();
     fds_.reset();
