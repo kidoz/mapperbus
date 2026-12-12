@@ -26,7 +26,7 @@ shadercross path. It is evaluated when the SDL3 backend is enabled.
 | Core library | C++23 compiler and standard library; no external dependencies |
 | Application library and all frontends | libarchive ≥ 3.6.0 from an installed dependency or the pinned 3.8.11 Meson port fallback; the fallback uses installed zlib/liblzma or the pinned zlib 1.3.2 and liblzma 5.2.12 wraps |
 | SDL3 frontend | SDL3 ≥ 3.4.0, installed dependency or pinned 3.4.20 Meson port fallback with dummy audio enabled for headless tests |
-| NodalKit GUI | Installed NodalKit ≥ 0.7.2 or bundled [0.7.2](https://github.com/kidoz/nodalkit/tree/972db5ee20a87565efc42226f278cc4ca4802510) ([MIT](https://github.com/kidoz/nodalkit/blob/972db5ee20a87565efc42226f278cc4ca4802510/LICENSE)). The bundled build requires Meson ≥ 1.11 |
+| NodalKit GUI | Installed NodalKit ≥ 0.7.3 or bundled [0.7.3](https://github.com/kidoz/nodalkit/tree/8bdd1d52388f5721d20a43b6adb13eebbd34e217) ([MIT](https://github.com/kidoz/nodalkit/blob/8bdd1d52388f5721d20a43b6adb13eebbd34e217/LICENSE)). The bundled build requires Meson ≥ 1.11 |
 | GUI audio and gamepads | SDL3 dependency probe in the GUI build, independent of `enable_sdl3` |
 | Tests | Catch2 v3 via `catch2-with-main`, installed dependency or wrap fallback |
 | Vulkan shaders | `glslangValidator` at build time; compatible Vulkan runtime and driver at execution |

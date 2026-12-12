@@ -9,8 +9,9 @@ Versioning.
 
 ### Changed
 
-- Require NodalKit 0.7.2 or later for the GUI and update the bundled and
-  Arch Linux builds to 0.7.2.
+- Require NodalKit 0.7.3 or later for the GUI and update the bundled and
+  Arch Linux builds to 0.7.3. This release fixes delayed keyboard input on
+  macOS when the GUI redraws continuously.
 
 ## [0.7.0] - 2026-11-24
 

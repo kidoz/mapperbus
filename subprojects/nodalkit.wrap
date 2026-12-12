@@ -1,7 +1,7 @@
 [wrap-git]
 url = https://github.com/kidoz/nodalkit.git
-# v0.7.2
-revision = 972db5ee20a87565efc42226f278cc4ca4802510
+# v0.7.3
+revision = 8bdd1d52388f5721d20a43b6adb13eebbd34e217
 
 [provide]
 nodalkit = nk_dep
