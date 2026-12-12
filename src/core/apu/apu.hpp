@@ -423,6 +423,9 @@ class Apu {
 
   private:
     void init_filters();
+    uint32_t frame_period() const {
+        return (frame_counter_mode_ ? frame_timing_->step5 : frame_timing_->step4) + 1U;
+    }
     void clock_frame_counter();
     void clock_quarter_frame();
     void clock_half_frame();

@@ -662,3 +662,16 @@ TEST_CASE("Standalone DMC synthesis keeps stop-latch snapshots valid", "[apu][dm
         CHECK(reader.ok());
     }
 }
+
+TEST_CASE("A late PAL frame resumes sequencing after switching to a shorter period", "[apu]") {
+    for (auto region : {Region::NTSC, Region::Dendy}) {
+        Apu apu;
+        apu.set_region(Region::PAL);
+        apu.reset();
+        apu.step(31000);
+        REQUIRE_FALSE(apu.irq_pending());
+        apu.set_region(region);
+        apu.step(29830);
+        CHECK(apu.irq_pending());
+    }
+}

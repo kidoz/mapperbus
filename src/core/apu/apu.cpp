@@ -546,6 +546,7 @@ void Apu::set_region(Region region) {
         }
     }
     dmc_stop_bugs_ = stop_bugs;
+    const auto previous_timing = frame_timing_;
     switch (region) {
     case Region::PAL:
         noise_period_table_ = &kNoisePeriodPal;
@@ -566,6 +567,9 @@ void Apu::set_region(Region region) {
         cpu_clock_ = kCpuClockNtsc;
         break;
     }
+    // A late PAL phase can be past the shorter NTSC sequencer's reset event.
+    if (previous_timing != frame_timing_)
+        frame_counter_cycles_ %= frame_period();
     base_cycles_per_sample_ = cpu_clock_ / static_cast<double>(sample_rate_);
     cycles_per_sample_ = base_cycles_per_sample_ / drc_rate_;
     blip_buffer_.set_rates(cpu_clock_, static_cast<double>(sample_rate_));
