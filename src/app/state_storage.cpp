@@ -6,6 +6,8 @@
 #include <system_error>
 #include <vector>
 
+#include "core/binary_file.hpp"
+
 namespace mapperbus::app {
 namespace {
 std::filesystem::path user_home() {
@@ -79,6 +81,12 @@ core::Result<std::filesystem::path> locate_state_directory(const StateStorageSet
     const std::string suffix = "--" + std::string(identity);
     std::vector<std::filesystem::path> matches;
     std::error_code error;
+    if (auto checked = core::reject_link(root, "Save-state root"); !checked) {
+        if (strict)
+            return std::unexpected(checked.error());
+        // Retain a path for error reporting, but never enumerate a linked root.
+        return root / (safe_game_name(rom) + suffix);
+    }
     auto iterator = std::filesystem::directory_iterator(root, error);
     const auto end = std::filesystem::directory_iterator{};
     while (!error && iterator != end) {
@@ -119,15 +127,20 @@ core::Result<StateLoadPath> resolve_state_load_path(const std::filesystem::path&
         return std::unexpected("No valid save-state path");
     std::error_code error;
     const auto directory = primary.parent_path();
-    if (std::filesystem::is_symlink(std::filesystem::symlink_status(directory, error))) {
-        return std::unexpected("Save-state directory is a symbolic link: " + directory.string());
-    }
+    if (auto checked = core::reject_link(directory.parent_path(), "Save-state root"); !checked)
+        return std::unexpected(checked.error());
+    if (auto checked = core::reject_link(directory, "Save-state directory"); !checked)
+        return std::unexpected(checked.error());
+    if (auto checked = core::reject_link(primary, "Save-state file"); !checked)
+        return std::unexpected(checked.error());
     if (std::filesystem::exists(primary, error))
         return StateLoadPath{primary.string(), false};
     if (error)
         return std::unexpected("Cannot access save-state file: " + primary.string() + ": " +
                                error.message());
     if (!legacy.empty()) {
+        if (auto checked = core::reject_link(legacy, "Legacy save-state file"); !checked)
+            return std::unexpected(checked.error());
         if (std::filesystem::exists(legacy, error))
             return StateLoadPath{legacy.string(), true};
         if (error)
@@ -138,10 +151,15 @@ core::Result<StateLoadPath> resolve_state_load_path(const std::filesystem::path&
 }
 
 core::Result<void> ensure_state_directory(const std::filesystem::path& directory) {
+    if (auto checked = core::reject_link(directory.parent_path(), "Save-state root"); !checked)
+        return checked;
+    return ensure_persistence_directory(directory);
+}
+
+core::Result<void> ensure_persistence_directory(const std::filesystem::path& directory) {
     std::error_code error;
-    if (std::filesystem::is_symlink(std::filesystem::symlink_status(directory, error))) {
-        return std::unexpected("Save-state directory is a symbolic link: " + directory.string());
-    }
+    if (auto checked = core::reject_link(directory, "Persistence directory"); !checked)
+        return checked;
     std::filesystem::create_directories(directory, error);
     if (error) {
         return std::unexpected("Failed to create save-state directory: " + directory.string() +

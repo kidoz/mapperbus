@@ -132,7 +132,13 @@ Result<void> Emulator::load_cartridge(Cartridge cartridge,
     std::string shared_path = shared_save_path;
     if (!shared_path.empty()) {
         std::error_code ec;
-        const auto normalized = std::filesystem::weakly_canonical(shared_path, ec);
+        if (auto checked = reject_link(shared_path, "Datach unit save"); !checked)
+            return checked;
+        const auto original = std::filesystem::absolute(shared_path, ec);
+        if (ec)
+            return std::unexpected("Cannot resolve Datach unit save: " + ec.message());
+        const auto normalized =
+            std::filesystem::weakly_canonical(original.parent_path(), ec) / original.filename();
         if (ec)
             return std::unexpected("Cannot resolve Datach unit save: " + ec.message());
         shared_path = normalized.string();
@@ -261,6 +267,8 @@ Result<void> Emulator::load_fds(std::span<const Byte> bios,
         return saved;
     if (!changes_path.empty()) {
         std::error_code error;
+        if (auto checked = reject_link(changes_path, "FDS disk save"); !checked)
+            return checked;
         const bool exists = std::filesystem::exists(changes_path, error);
         if (error)
             return std::unexpected("Cannot access FDS disk save: " + error.message());
@@ -596,7 +604,8 @@ Result<void> Emulator::save_state_to_file(const std::string& path) const {
 }
 
 Result<void> Emulator::load_state_from_file(const std::string& path, bool allow_legacy) {
-    auto blob = read_binary_file_capped(path, state_size_limit(), "save-state file");
+    auto blob =
+        read_binary_file_capped(path, state_size_limit(), "save-state file", SymlinkPolicy::Reject);
     if (!blob) {
         return std::unexpected(blob.error());
     }

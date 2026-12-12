@@ -503,8 +503,8 @@ core::Result<void> EmulationSession::load_state(int slot) {
         core::logger::warn(
             "Importing a legacy sibling state; old versions cannot verify ROM identity: {}", *path);
     }
-    auto data =
-        core::read_binary_file_capped(*path, emulator_->state_size_limit(), "save-state file");
+    auto data = core::read_binary_file_capped(
+        *path, emulator_->state_size_limit(), "save-state file", core::SymlinkPolicy::Reject);
     if (!data)
         return std::unexpected(data.error());
     return load_state_data(*data, legacy);

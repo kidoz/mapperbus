@@ -881,8 +881,8 @@ core::Result<LoadedConfiguration> read_startup_configuration(
         path = request.legacy;
         legacy = true;
     }
-    auto data =
-        core::read_binary_file_capped(path.string(), kMaxConfigurationBytes, "settings file");
+    auto data = core::read_binary_file_capped(
+        path.string(), kMaxConfigurationBytes, "settings file", core::SymlinkPolicy::Reject);
     if (!data)
         return std::unexpected(data.error());
     const std::string text(data->begin(), data->end());

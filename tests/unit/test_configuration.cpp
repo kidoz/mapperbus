@@ -1415,6 +1415,9 @@ TEST_CASE("Startup settings reject unreadable or oversized primary files without
     const ConfigurationLoadRequest request{fixture.path, legacy};
     std::filesystem::create_directory(fixture.path);
     CHECK_FALSE(read_startup_configuration(request));
+    std::filesystem::create_symlink(legacy, fixture.path);
+    CHECK_FALSE(read_startup_configuration(request));
+    std::filesystem::remove(fixture.path);
     std::filesystem::remove(fixture.path);
     std::filesystem::create_symlink(fixture.path.parent_path() / "missing", fixture.path);
     CHECK_FALSE(read_startup_configuration(request));

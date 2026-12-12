@@ -616,4 +616,19 @@ TEST_CASE("Datach snapshots retain both busy EEPROM pages and their independent 
     REQUIRE(clone->battery_ram()[0x21U] == 0x69U);
 }
 
+TEST_CASE("Shared Datach storage rejects links before resolving the unit path", "[datach][save]") {
+    register_builtin_mappers();
+    DatachScratch scratch;
+    const auto file = scratch.path / "real.sav";
+    const auto link = scratch.path / "unit.sav";
+    REQUIRE(write_binary_file_atomic(file, std::vector<Byte>(256U, 42), "unit"));
+    std::error_code error;
+    std::filesystem::create_symlink(file, link, error);
+    if (error == std::errc::permission_denied || error == std::errc::operation_not_supported)
+        SKIP("Cannot create symlinks: " << error.message());
+    REQUIRE_FALSE(error);
+    Emulator machine;
+    CHECK_FALSE(machine.load_cartridge(datach_cart(false), {}, link.string()));
+}
+
 } // namespace

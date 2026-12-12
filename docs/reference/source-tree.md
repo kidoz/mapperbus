@@ -14,6 +14,7 @@ Paths are relative to the repository root.
 | `src/core/fds/` | FDS disk and audio subsystem |
 | `src/core/input/` | Emulated controller shift-register behavior |
 | `src/core/state/` | Binary state reader and writer |
+| `src/core/binary_file.*` | Size-limited regular file reads and atomic file replacement |
 | `src/core/types.hpp` | Shared numeric types, frame buffers, region timings, results |
 | `src/platform/` | Video, audio, input interfaces and null backends; CPU upscalers |
 | `src/platform/sdl3/` | SDL3 playback, microphone capture, gamepad selection, and native permissions |

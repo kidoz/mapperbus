@@ -85,6 +85,11 @@ folder override; it takes priority over Location. Clear it to use the selected
 mode. Storage settings apply to all games; changing them leaves existing files
 where they are.
 
+Use real directories for the state root and game folder. MapperBus rejects
+symbolic links at either location and for slot files, including legacy files.
+A broken link in a slot also blocks legacy fallback. To move states, choose
+the destination folder directly and copy your existing game folders there.
+
 For SDL3, use `--state-dir /absolute/path` or `--portable-states`. These options
 override the saved storage settings for that run. The selected slot is still
 remembered. See the [configuration reference](../reference/configuration.md).

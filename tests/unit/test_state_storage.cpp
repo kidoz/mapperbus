@@ -168,6 +168,53 @@ TEST_CASE("Save-state directories cannot redirect state writes through symlinks"
     CHECK(std::filesystem::is_empty(outside));
 }
 
+TEST_CASE("Portable storage rejects a linked root", "[app][state][storage]") {
+    StateFixture fixture;
+    auto& session = fixture.session;
+    const StateStorageSettings portable{StateStorageMode::Portable, {}};
+    session.set_state_storage(portable);
+    REQUIRE(session.open_rom(fixture.rom.string()));
+    const auto outside = fixture.root / "outside";
+    std::filesystem::create_directory(outside);
+    std::error_code error;
+    std::filesystem::create_directory_symlink(
+        outside, fixture.rom.parent_path() / "mapperbus-states", error);
+    if (error == std::errc::permission_denied || error == std::errc::operation_not_supported)
+        SKIP("Cannot create symlinks: " << error.message());
+    REQUIRE_FALSE(error);
+    CHECK_FALSE(prepare_state_storage(portable, fixture.rom, session.game_identity()));
+    CHECK_FALSE(session.save_state());
+    CHECK_FALSE(session.load_state());
+    const StateStorageSettings custom{StateStorageMode::UserData,
+                                      fixture.rom.parent_path() / "mapperbus-states" / ""};
+    CHECK_FALSE(prepare_state_storage(custom, fixture.rom, session.game_identity()));
+    CHECK(std::filesystem::is_empty(outside));
+}
+
+TEST_CASE("A linked slot never redirects reads or falls through to legacy state",
+          "[app][state][storage]") {
+    StateFixture fixture;
+    auto& session = fixture.session;
+    REQUIRE(session.open_rom(fixture.rom.string()));
+    const auto bytes = session.emulator().save_state();
+    fixture.write(legacy_state_path(fixture.rom, 0), bytes);
+    REQUIRE(session.load_state());
+    std::filesystem::create_directories(session.state_directory());
+    const auto target = fixture.root / "outside.state";
+    const auto slot = session.state_path_for_slot();
+    std::error_code error;
+    std::filesystem::create_symlink(target, slot, error);
+    if (error == std::errc::permission_denied || error == std::errc::operation_not_supported)
+        SKIP("Cannot create symlinks: " << error.message());
+    REQUIRE_FALSE(error);
+    CHECK_FALSE(session.load_state());
+    fixture.write(target, bytes);
+    CHECK_FALSE(session.load_state());
+    CHECK_FALSE(session.save_state());
+    CHECK_FALSE(
+        core::read_binary_file_capped(slot, bytes.size(), "slot", core::SymlinkPolicy::Reject));
+}
+
 TEST_CASE("State storage requires a SHA-256 game identity", "[app][state][storage]") {
     StateFixture fixture;
     const std::string invalid_identity = "invalid";

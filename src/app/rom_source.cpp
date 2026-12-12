@@ -249,7 +249,7 @@ core::Result<void> load_fds_source(core::Emulator& emulator,
     if (disk.size() >= 16 && disk[0] == 'F' && disk[1] == 'D' && disk[2] == 'S' && disk[3] == 0x1A)
         payload = disk.subspan(16);
     const auto directory = persistence_directory / "fds";
-    if (auto created = ensure_state_directory(directory); !created)
+    if (auto created = ensure_persistence_directory(directory); !created)
         return created;
     const auto save_path = directory / (core::sha256_hex(core::rom_sha256(payload)) + ".fds-save");
     if (control.stop.stop_requested())
@@ -312,7 +312,7 @@ core::Result<std::string> load_rom_source(core::Emulator& emulator,
         const auto target = datach_save_path.empty() ? storage / "devices" / "datach.sav"
                                                      : std::filesystem::path(datach_save_path);
         if (!target.parent_path().empty()) {
-            if (auto made = ensure_state_directory(target.parent_path()); !made)
+            if (auto made = ensure_persistence_directory(target.parent_path()); !made)
                 return std::unexpected(made.error());
         }
         return target.string();
@@ -446,7 +446,7 @@ core::Result<std::string> load_rom_source(core::Emulator& emulator,
     const auto battery_path =
         storage / "battery" / (core::sha256_hex(cartridge->base_content_hash()) + ".sav");
     if (cartridge->has_battery()) {
-        auto created = ensure_state_directory(battery_path.parent_path());
+        auto created = ensure_persistence_directory(battery_path.parent_path());
         if (!created) {
             return std::unexpected(created.error());
         }
