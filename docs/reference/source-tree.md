@@ -25,6 +25,7 @@ Paths are relative to the repository root.
 | `src/frontends/sdl3/main.cpp` | SDL3 composition root and command-line parsing |
 | `src/frontends/sdl3/` | SDL3 backends, GPU upscalers, embedded and compiled shaders |
 | `src/frontends/nodalkit/` | NodalKit GUI entry point, controller, widgets, audio/input adapters |
+| `src/frontends/nodalkit/gui_state_operations.cpp` | Save and load dialogs, completion and cancellation |
 | `src/frontends/cli/` | Headless CLI entry point |
 | `tests/unit/` | Catch2 tests for subsystems and application behavior |
 | `tests/integration/` | Generated-ROM rendering, FDS diagnostics/game workflows, and SDL3 GPU checks |

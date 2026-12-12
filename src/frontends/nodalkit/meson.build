@@ -4,6 +4,7 @@ mapperbus_gui_controller_sources = files(
     'gui_audio_backend.cpp',
     'gui_controller.cpp',
     'gui_session_close.cpp',
+    'gui_state_operations.cpp',
 )
 
 mapperbus_gui_sources = files('main.cpp') + mapperbus_gui_controller_sources
