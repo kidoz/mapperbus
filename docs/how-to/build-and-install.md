@@ -42,6 +42,10 @@ This builds SDL3, the headless CLI, and tests. Launch SDL3 with:
 
 ## Build the NodalKit GUI
 
+If you already have a bundled NodalKit checkout from an earlier build, run
+`meson subprojects update nodalkit` from the repository root to apply the
+revision pinned in [nodalkit.wrap](../../subprojects/nodalkit.wrap).
+
 ```sh
 meson setup buildDir-gui -Denable_nodalkit_gui=true
 meson compile -C buildDir-gui mapperbus-gui
