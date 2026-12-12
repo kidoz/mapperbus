@@ -266,17 +266,16 @@ void Sdl3Input::handle_event(const SDL_Event& event) {
         (!cartridge_keyboard_active() || (event.key.mod & SDL_KMOD_GUI))) {
         const int key = event.key.scancode;
         const auto profiles = std::span(keyboard_bindings_).first(player_count_);
+        const auto gameplay_key = [key](const auto& profile) {
+            return platform::has_gameplay_key(profile, key);
+        };
         if (key > 0 && key < SDL_SCANCODE_COUNT &&
             std::ranges::any_of(
                 profiles,
                 [key](const auto& profile) {
                     return profile[platform::button_index(platform::InputAction::Rewind)] == key;
                 }) &&
-            (cartridge_keyboard_active() || std::ranges::none_of(
-                                                profiles,
-                                                [key](const auto& profile) {
-                                                    return platform::has_gameplay_key(profile, key);
-                                                }))) {
+            (cartridge_keyboard_active() || std::ranges::none_of(profiles, gameplay_key))) {
             host_shortcut_keys_[key] = true;
             return;
         }
