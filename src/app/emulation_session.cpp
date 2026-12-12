@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 
+#include "app/async_disk_export.hpp"
 #include "app/async_rom_loader.hpp"
 #include "app/async_state_io.hpp"
 #include "app/rom_source.hpp"
@@ -179,7 +180,12 @@ core::Result<void> EmulationSession::set_disk_write_protected(bool protected_dis
     return {};
 }
 core::Result<void> EmulationSession::export_disk(const std::string& path) {
-    return emulator_->export_disk(path);
+    if (persistence_active())
+        return std::unexpected("A save is already in progress");
+    auto data = emulator_->disk_export_data();
+    if (!data)
+        return std::unexpected(data.error());
+    return write_disk_export({path, current_rom_path_, std::move(*data)});
 }
 
 template <class Start> core::Result<void> EmulationSession::start_persistence(Start start) {

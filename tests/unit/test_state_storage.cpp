@@ -1205,6 +1205,20 @@ TEST_CASE("Quitting a paused empty session can complete persistence", "[app][asy
     CHECK_FALSE(session.persistence_active());
 }
 
+TEST_CASE("Synchronous disk export also protects the current media source", "[app][fds][export]") {
+    StateFixture fixture;
+    auto& session = fixture.session;
+    REQUIRE(session.open_rom(fixture.rom.string()));
+    const auto disk = tests::make_fds_image();
+    REQUIRE(session.emulator().load_fds(tests::make_fds_bios(), disk));
+    CHECK_FALSE(session.export_disk(fixture.rom.string()));
+    const auto output = fixture.root / "export.fds";
+    REQUIRE(session.export_disk(output.string()));
+    auto saved = core::read_binary_file_capped(output.string(), disk.size(), "export");
+    REQUIRE(saved);
+    CHECK(*saved == disk);
+}
+
 TEST_CASE("An FDS export owns headerless bytes while emulation and edits continue",
           "[app][fds][export][async]") {
     StateFixture fixture;
