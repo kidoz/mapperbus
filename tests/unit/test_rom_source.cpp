@@ -1038,7 +1038,8 @@ struct ArchiveCheckpointGate {
         changed.notify_all();
         changed.wait(lock, [this] { return released; });
     }
-    bool wait(bool ArchiveCheckpointGate::*flag) {
+    using Flag = bool ArchiveCheckpointGate::*;
+    bool wait(Flag flag) {
         std::unique_lock lock(mutex);
         return changed.wait_for(
             lock, std::chrono::seconds(5), [this, flag] { return this->*flag; });

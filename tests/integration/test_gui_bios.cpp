@@ -131,11 +131,12 @@ struct Gate {
         finished = true;
         changed.notify_all();
     }
-    bool reached(bool Gate::* flag) {
+    using Flag = bool Gate::*;
+    bool reached(Flag flag) {
         const std::lock_guard lock(mutex);
         return this->*flag;
     }
-    bool wait(bool Gate::* flag) {
+    bool wait(Flag flag) {
         std::unique_lock lock(mutex);
         return changed.wait_for(lock, 5s, [&] { return this->*flag; });
     }

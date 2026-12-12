@@ -107,11 +107,11 @@ std::size_t expected_prg(Address addr, Address latch, Byte mode, Byte r6, Byte r
 
     const unsigned slot = (addr - 0x8000U) / kPrgBankSize;
     const unsigned mask = (latch & 0x02U) != 0U ? 0x1FU : 0x0FU;
-    const unsigned selected =
-        slot == 1U                                                                       ? r7 & mask
-        : (((mode & 0x40U) == 0U && slot == 0U) || ((mode & 0x40U) != 0U && slot == 2U)) ? r6 & mask
-        : slot == 3U                                                                     ? mask
-                     : mask - 1U;
+    const unsigned r6_slot = (mode & 0x40U) != 0U ? 2U : 0U;
+    const unsigned selected = slot == 1U        ? r7 & mask
+                              : slot == r6_slot ? r6 & mask
+                              : slot == 3U      ? mask
+                                                : mask - 1U;
     return (selected | (outer_bank << 4U)) * kPrgBankSize + (addr & 0x1FFFU);
 }
 

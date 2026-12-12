@@ -205,10 +205,10 @@ TEST_CASE("Mapper 041 accepts only its documented geometry", "[mapper041]") {
     invalid = header();
     invalid.has_battery = true;
     REQUIRE_FALSE(Caltron041::validate_geometry(invalid, 0x40000U, 0x20000U));
-    for (std::size_t INesHeader::*field : {&INesHeader::prg_ram_size,
-                                           &INesHeader::prg_nvram_size,
-                                           &INesHeader::chr_ram_size,
-                                           &INesHeader::chr_nvram_size}) {
+    for (auto field : {&INesHeader::prg_ram_size,
+                       &INesHeader::prg_nvram_size,
+                       &INesHeader::chr_ram_size,
+                       &INesHeader::chr_nvram_size}) {
         invalid = header();
         invalid.*field = 0x2000U;
         REQUIRE_FALSE(Caltron041::validate_geometry(invalid, 0x40000U, 0x20000U));

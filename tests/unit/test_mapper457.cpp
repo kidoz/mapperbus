@@ -84,11 +84,11 @@ void outer(Mapper457& mapper, Byte value, Address addr = 0x6000U) {
 std::size_t expected_prg(Address addr, Byte outer_bank, Byte mode, Byte r6, Byte r7) {
     const unsigned mask = (outer_bank & 8U) != 0U ? 0x1FU : 0x0FU;
     const unsigned slot = (addr - 0x8000U) / kPrgBankSize;
-    const unsigned selected =
-        slot == 1U                                                                       ? r7 & mask
-        : (((mode & 0x40U) == 0U && slot == 0U) || ((mode & 0x40U) != 0U && slot == 2U)) ? r6 & mask
-        : slot == 3U                                                                     ? mask
-                     : mask - 1U;
+    const unsigned r6_slot = (mode & 0x40U) != 0U ? 2U : 0U;
+    const unsigned selected = slot == 1U        ? r7 & mask
+                              : slot == r6_slot ? r6 & mask
+                              : slot == 3U      ? mask
+                                                : mask - 1U;
     const std::size_t outer_size = (outer_bank & 8U) != 0U ? 0x040000UZ : 0x020000UZ;
     const std::size_t physical =
         (outer_bank & 7U) * outer_size + selected * kPrgBankSize + (addr & (kPrgBankSize - 1U));

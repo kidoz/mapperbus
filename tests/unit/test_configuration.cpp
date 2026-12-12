@@ -1060,9 +1060,7 @@ TEST_CASE("Recent archive members round-trip and deduplicate independently",
                        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::filesystem::create_directories(root);
     const auto path = root / "collection.zip";
-    {
-        std::ofstream file(path);
-    }
+    REQUIRE(std::ofstream(path).good());
     MapperBusConfiguration configuration;
     touch_recent_rom(configuration, path, "one.nes");
     touch_recent_rom(configuration, path, "folder/two#;\n.nes");
@@ -1109,7 +1107,8 @@ struct ConfigurationGate {
         changed.notify_all();
         changed.wait(lock, [this] { return released; });
     }
-    bool wait(bool ConfigurationGate::* flag) {
+    using Flag = bool ConfigurationGate::*;
+    bool wait(Flag flag) {
         std::unique_lock lock(mutex);
         return changed.wait_for(
             lock, std::chrono::seconds(5), [this, flag] { return this->*flag; });
@@ -1415,9 +1414,9 @@ TEST_CASE("Startup settings reject unreadable or oversized primary files without
     const ConfigurationLoadRequest request{fixture.path, legacy};
     std::filesystem::create_directory(fixture.path);
     CHECK_FALSE(read_startup_configuration(request));
+    std::filesystem::remove(fixture.path);
     std::filesystem::create_symlink(legacy, fixture.path);
     CHECK_FALSE(read_startup_configuration(request));
-    std::filesystem::remove(fixture.path);
     std::filesystem::remove(fixture.path);
     std::filesystem::create_symlink(fixture.path.parent_path() / "missing", fixture.path);
     CHECK_FALSE(read_startup_configuration(request));
