@@ -434,9 +434,7 @@ void Emulator::reset_machine(bool cold_start) {
     if (cartridge_) {
         if (cold_start) {
             cartridge_->power_on();
-            // These disk extracts start after the Game Doctor BIOS has inhibited the APU frame IRQ.
-            const auto mapper = cartridge_->header().mapper_number;
-            if (mapper == 561 || mapper == 562)
+            if (cartridge_->inhibits_frame_irq_on_power_on())
                 apu_.write_register(0x4017, 0x40);
         } else
             cartridge_->reset();
@@ -583,9 +581,7 @@ bool Emulator::restore_state(std::span<const Byte> data, bool allow_legacy) {
 }
 
 std::size_t Emulator::state_size_limit() const {
-    // Rainbow can modify both of its 8 MiB flash chips. Existing board payloads fit in 4 MiB.
-    return cartridge_ && cartridge_->header().mapper_number == 682 ? kMaxStateBytes
-                                                                   : 4U * 1024U * 1024U;
+    return cartridge_ && cartridge_->needs_large_snapshot() ? kMaxStateBytes : 4U * 1024U * 1024U;
 }
 
 bool Emulator::load_state(std::span<const Byte> data, bool allow_legacy) {

@@ -159,6 +159,12 @@ class Cartridge {
     [[nodiscard]] const Sha256Digest& base_content_hash() const {
         return base_content_hash_;
     }
+    bool inhibits_frame_irq_on_power_on() const {
+        return mapper_->inhibits_frame_irq_on_power_on();
+    }
+    bool needs_large_snapshot() const {
+        return mapper_->needs_large_snapshot();
+    }
     void power_on();
     void reset();
     [[nodiscard]] std::optional<Address> trainer_entry() const;

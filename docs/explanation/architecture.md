@@ -68,7 +68,8 @@ boundary and avoids having a session silently choose a windowing toolkit.
 NES cartridges use different bank-switching and sometimes audio hardware.
 The cartridge loader parses a header, and the mapper registry selects a factory
 by mapper number. The rest of the machine talks to a mapper interface instead
-of branching on individual game titles.
+of branching on individual game titles. Boards can override the default frame
+output, power-on frame IRQ policy, and snapshot size limit through this interface.
 
 Expansion audio follows the same boundary. Mappers can clock their own sound
 hardware and expose an output that the APU mixes. Register routing and IRQ

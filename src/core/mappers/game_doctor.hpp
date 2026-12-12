@@ -40,6 +40,9 @@ class GameDoctor final : public Mapper {
     void clock_cpu() override;
     void reset() override;
     void power_on() override;
+    bool inhibits_frame_irq_on_power_on() const override {
+        return true;
+    }
     void save_state(StateWriter& writer) const override;
     void load_state(StateReader& reader) override;
 

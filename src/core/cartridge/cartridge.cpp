@@ -8,8 +8,6 @@
 #include "core/cartridge/rom_database.hpp"
 #include "core/fds/fds_mapper.hpp"
 #include "core/mappers/mapper_registry.hpp"
-#include "core/mappers/san2.hpp"
-#include "core/ppu/ppu.hpp"
 #include "core/state/state.hpp"
 
 namespace mapperbus::core {
@@ -57,9 +55,7 @@ Result<void> Cartridge::configure_game_doctor_bios(std::span<const Byte> bios) {
 
 const FrameBuffer& Cartridge::translated_frame(const Ppu& ppu,
                                                const std::array<Byte, kRamSize>& ram) const {
-    if (const auto* san2 = dynamic_cast<const San2*>(mapper_.get()))
-        return san2->translated_frame(ppu, ram);
-    return ppu.frame_buffer();
+    return mapper_->translated_frame(ppu, ram);
 }
 
 void Cartridge::save_state(StateWriter& writer) const {

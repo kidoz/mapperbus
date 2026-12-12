@@ -36,7 +36,8 @@ class San2 final : public Namco163 {
     }
     void save_state(StateWriter&) const override;
     void load_state(StateReader&) override;
-    const FrameBuffer& translated_frame(const Ppu&, const std::array<Byte, kRamSize>&) const;
+    const FrameBuffer& translated_frame(const Ppu&,
+                                        const std::array<Byte, kRamSize>&) const override;
 
   private:
     std::vector<Byte> font_;

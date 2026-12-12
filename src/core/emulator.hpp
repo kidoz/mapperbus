@@ -120,7 +120,7 @@ class Emulator {
     [[nodiscard]] Result<void> load_battery_ram(const std::string& path);
 
     [[nodiscard]] const FrameBuffer& frame_buffer() const {
-        if (cartridge_ && cartridge_->header().mapper_number == 532U)
+        if (cartridge_)
             return cartridge_->translated_frame(ppu_, bus_.internal_ram());
         return ppu_.frame_buffer();
     }

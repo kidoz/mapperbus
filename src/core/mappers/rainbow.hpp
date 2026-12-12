@@ -45,6 +45,10 @@ class Rainbow final : public Mapper {
     float audio_output() const override;
     void reset() override;
     void power_on() override;
+    // Both 8 MiB flash chips can be rewritten.
+    bool needs_large_snapshot() const override {
+        return true;
+    }
     bool has_flash_storage() const override {
         return true;
     }

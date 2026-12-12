@@ -9,6 +9,7 @@
 
 namespace mapperbus::core {
 
+class Ppu;
 class StateWriter;
 class StateReader;
 class VsCabinet;
@@ -131,6 +132,16 @@ class Mapper {
     }
     /// Console soft reset; reset-driven multicarts may change the selected game.
     virtual void reset() = 0;
+
+    /// Some disk conversions start with firmware-configured APU registers.
+    virtual bool inhibits_frame_irq_on_power_on() const {
+        return false;
+    }
+    virtual const FrameBuffer& translated_frame(const Ppu&,
+                                                const std::array<Byte, kRamSize>&) const;
+    virtual bool needs_large_snapshot() const {
+        return false;
+    }
 
     // Save-state hooks. Each mapper serializes its mutable runtime state
     // (bank registers, latches, IRQ counters, CHR/PRG RAM, audio phase).

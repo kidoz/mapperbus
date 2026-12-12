@@ -12,6 +12,7 @@ core_sources = files(
     'cartridge/rom_crc32.cpp',
     'cartridge/rom_sha256.cpp',
     'cartridge/rom_database.cpp',
+    'mappers/mapper.cpp',
     'mappers/mapper_registry.cpp',
     'mappers/mapper_state.cpp',
     'mappers/nrom.cpp',
