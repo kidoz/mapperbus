@@ -10,8 +10,40 @@ Versioning.
 ### Changed
 
 - Require NodalKit 0.7.3 or later for the GUI and update the bundled and
-  Arch Linux builds to 0.7.3. This release fixes delayed keyboard input on
-  macOS when the GUI redraws continuously.
+  Arch Linux builds to 0.7.3. NodalKit 0.7.2 hardens focus and pointer input
+  ownership and callback lifetimes, and 0.7.3 fixes macOS event-loop wake
+  handling that could delay input while the GUI redraws continuously.
+
+- Save-state storage, settings, and shared device saves now reject symbolic
+  links at the state root, game folder, slot files (including legacy states),
+  the settings file, and Datach and FDS save paths. Use real directories for
+  the state root and game folder; a linked slot also blocks legacy fallback.
+
+- Background state saves, media replacement, close, and disk export now hand
+  the paused machine to one exclusive writer through the session. Frame
+  stepping, reset, disk changes, audio setting changes, and new saves are
+  blocked until the write completes.
+
+### Fixed
+
+- Audio preroll in the NodalKit GUI no longer carries negative frame debt into
+  wall-clock pacing, so playback is not stalled until the queue drains after
+  preroll advances frames ahead of the clock.
+
+- Exporting an FDS disk now refuses a destination that resolves to the loaded
+  ROM or containing archive, preserving the original media.
+
+- Failed save-state loads no longer mutate the machine. Mapper records,
+  versioned controller suffixes, FDS geometry, and restored disk contents are
+  validated before commit, so invalid, truncated, or trailing data leaves
+  queued audio and pending disk writes untouched.
+
+- Changing the emulated region keeps the APU frame sequencer within the new
+  period, so a late PAL phase no longer skips the next NTSC or Dendy frame
+  interrupt.
+
+- Cold power now clears internal CPU RAM and bus latches, while a soft reset
+  still preserves RAM.
 
 ## [0.7.0] - 2026-11-24
 
