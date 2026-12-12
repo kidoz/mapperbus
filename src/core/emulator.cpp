@@ -520,7 +520,7 @@ bool Emulator::restore_state(std::span<const Byte> data, bool allow_legacy) {
 
     cpu_.load_state(reader, version >= 9, version >= 21);
     ppu_.load_state(reader, version >= 9, version >= 10, cpu_.cycles(), version >= 13);
-    apu_.load_state(reader, version >= 8, cpu_.cycles(), version >= 9, version >= 12);
+    apu_.load_channels(reader, version >= 8, cpu_.cycles(), version >= 9, version >= 12);
     if (version >= 8 && apu_.cpu_cycles() != cpu_.cycles())
         reader.fail();
     bus_.load_state(reader,
@@ -536,9 +536,20 @@ bool Emulator::restore_state(std::span<const Byte> data, bool allow_legacy) {
     controller_.load_state(reader);
     if (version < 13)
         bus_.restore_legacy_controller();
-    fds_.load_state(reader, version >= 5, version >= 6, version >= 7);
-    if (cartridge_) {
-        cartridge_->load_state(reader, version);
+    // Keep host persistence bookkeeping out of rollback. Only commit the drive
+    // once the mapper and both controller records have also been accepted.
+    Fds drive;
+    drive.load_state(reader, version >= 5, version >= 6, version >= 7, &fds_);
+    if (cartridge_ && reader.ok()) {
+        // Versions 17 and 19 appended fixed-size reports after the mapper.
+        // Each mapper owns exactly the bytes before this versioned suffix.
+        const auto suffix = Controller::kStateBytes * (version >= 19 ? 2 : version >= 17 ? 1 : 0);
+        if (reader.remaining() < suffix)
+            return false;
+        auto record = reader.take_record(reader.remaining() - suffix);
+        cartridge_->load_state(record, version);
+        if (!record.ok() || record.remaining() != 0)
+            return false;
     }
     if (version >= 17) {
         expansion_controller_.load_state(reader);
@@ -561,10 +572,11 @@ bool Emulator::restore_state(std::span<const Byte> data, bool allow_legacy) {
     if (version < 9)
         cpu_.restore_legacy_interrupts();
 
-    if (!reader.ok()) {
-        logger::warn("Save-state rejected: truncated or failed validation");
+    if (!reader.ok() || reader.remaining() != 0) {
+        logger::warn("Save-state rejected: invalid record or unexpected length");
         return false;
     }
+    fds_ = std::move(drive);
     return true;
 }
 
@@ -590,6 +602,7 @@ bool Emulator::load_state(std::span<const Byte> data, bool allow_legacy) {
 
     const std::vector<Byte> snapshot = save_state();
     if (restore_state(data, allow_legacy)) {
+        apu_.reset_output();
         return true;
     }
     if (!restore_state(snapshot)) {

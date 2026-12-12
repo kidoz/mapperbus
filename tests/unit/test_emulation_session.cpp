@@ -168,6 +168,24 @@ TEST_CASE("EmulationSession can initialize and advance frames headlessly", "[app
     REQUIRE(audio_ptr->queued_sample_total > 0);
 }
 
+TEST_CASE("Manual state restore drops queued playback only on success", "[app][audio][state]") {
+    core::register_builtin_mappers();
+    auto audio = std::make_unique<TestAudioBackend>();
+    auto* device = audio.get();
+    EmulationSession session(std::make_unique<platform::NullVideo>(),
+                             std::move(audio),
+                             std::make_unique<platform::NullInput>());
+    REQUIRE(session.open_rom(test_rom_path()));
+    auto state = session.emulator().save_state();
+    device->queued_sample_count = 1234;
+    state.push_back(1);
+    REQUIRE_FALSE(session.load_state_data(state));
+    CHECK(device->queued_sample_count == 1234);
+    state.pop_back();
+    REQUIRE(session.load_state_data(state));
+    CHECK(device->queued_sample_count == 0);
+}
+
 TEST_CASE("Rewind previews without stepping and releases onto the selected branch",
           "[app][rewind]") {
     core::register_builtin_mappers();

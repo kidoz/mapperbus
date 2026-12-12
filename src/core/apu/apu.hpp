@@ -366,6 +366,14 @@ class Apu {
                     bool has_frame_state = true,
                     bool has_stop_state = true);
 
+    // Machine imports defer dropping queued output until the entire state commits.
+    void load_channels(StateReader& reader,
+                       bool has_dma_state,
+                       uint64_t legacy_cycles,
+                       bool has_frame_state,
+                       bool has_stop_state);
+    void reset_output();
+
     Byte read_register(Address addr);
     void write_register(Address addr, Byte value);
 

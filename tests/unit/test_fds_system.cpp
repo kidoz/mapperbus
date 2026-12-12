@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <utility>
 
 #include "../support/fds_image.hpp"
@@ -684,4 +685,61 @@ TEST_CASE("FDS snapshot acknowledgement clears only the bytes that were saved",
     Emulator restored;
     REQUIRE(restored.load_fds(mapperbus::tests::make_fds_bios(), original, path.string()));
     CHECK(restored.fds().disk_image()[75] == 43);
+}
+
+TEST_CASE("Rejected FDS snapshots preserve disk geometry and pending writes", "[fds][state]") {
+    Fixture fixture;
+    const auto path = fixture.root / "game.fds-save";
+    auto original = mapperbus::tests::make_fds_image(2);
+    Emulator machine;
+    REQUIRE(machine.load_fds(mapperbus::tests::make_fds_bios(), original, path.string()));
+    machine.power_on();
+    // Substitute another drive image while retaining the same machine identity.
+    REQUIRE(machine.fds().load_disk(mapperbus::tests::make_fds_image(1)));
+    const auto mismatch = machine.save_state();
+    REQUIRE(machine.fds().load_disk(original));
+    machine.fds().set_write_protected(false);
+    const auto clean = machine.save_state();
+    auto invalid_side = clean;
+    auto header = std::ranges::search(invalid_side, original);
+    REQUIRE(!header.empty());
+    // An invalid unselected side must fail even when the size is unchanged.
+    header[original.size() / 2 + 1] = 0;
+    REQUIRE_FALSE(machine.load_state(invalid_side));
+    REQUIRE_FALSE(machine.load_state(mismatch));
+    REQUIRE_FALSE(machine.load_state(std::span(clean).first(clean.size() / 5)));
+    CHECK(machine.save_state() == clean);
+    CHECK_FALSE(machine.fds().dirty());
+    CHECK_FALSE(machine.disk_save_snapshot());
+    CHECK_FALSE(std::filesystem::exists(path));
+    write_payload_byte(machine.fds(), 42);
+    const auto changed = machine.save_state();
+    REQUIRE_FALSE(machine.load_state(mismatch));
+    CHECK(machine.save_state() == changed);
+    CHECK(machine.fds().dirty());
+    CHECK(machine.disk_save_snapshot());
+}
+
+TEST_CASE("FDS synchronization never publishes a stream with an invalid disk header",
+          "[fds][state]") {
+    const auto disk = mapperbus::tests::make_fds_image();
+    Fds drive;
+    REQUIRE(drive.load_disk(disk));
+    StateWriter writer;
+    drive.save_state(writer);
+    auto state = writer.take();
+    // The physical stream follows the canonical disk image. Firmware can
+    // be midway through rewriting it when the machine is snapshotted.
+    constexpr std::string_view signature = "*NINTENDO-HVC*";
+    auto header = std::ranges::find_end(state, signature);
+    REQUIRE(!header.empty());
+    REQUIRE(std::distance(state.begin(), header.begin()) >
+            static_cast<std::ptrdiff_t>(disk.size()));
+    header[1] = 0;
+    StateReader reader(state);
+    drive.load_state(reader);
+    REQUIRE(reader.ok());
+    drive.synchronize_disk();
+    CHECK_FALSE(drive.dirty());
+    CHECK(std::ranges::equal(drive.disk_image(), disk));
 }

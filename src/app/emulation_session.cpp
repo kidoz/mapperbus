@@ -608,6 +608,7 @@ core::Result<void> EmulationSession::load_state_data(std::span<const core::Byte>
 
 void EmulationSession::after_state_restore() {
     suspend_live_microphone();
+    audio_->clear();
     turbo_input_.reset();
     configure_cartridge_keyboard();
     reset_audio_fill_ratio_history();

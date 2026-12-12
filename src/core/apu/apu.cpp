@@ -55,6 +55,16 @@ void Apu::load_state(StateReader& reader,
                      uint64_t legacy_cycles,
                      bool has_frame_state,
                      bool has_stop_state) {
+    load_channels(reader, has_dma_state, legacy_cycles, has_frame_state, has_stop_state);
+    if (reader.ok())
+        reset_output();
+}
+
+void Apu::load_channels(StateReader& reader,
+                        bool has_dma_state,
+                        uint64_t legacy_cycles,
+                        bool has_frame_state,
+                        bool has_stop_state) {
     for (auto* pulse : {&pulse1_, &pulse2_})
         reader.read_record(*pulse,
                            {offsetof(PulseChannel, enabled),
@@ -168,15 +178,9 @@ void Apu::load_state(StateReader& reader,
         reader.fail();
     }
 
-    // Re-prime the output pipeline so stale filter/resampler history does not
-    // leak across a load. Channel state above fully determines future audio.
-    for (auto& chain : filters_)
-        chain.reset();
-    blip_buffer_.reset();
-    blip_buffer_r_.reset();
-    prev_blip_mix_ = 0.0f;
-    prev_blip_mix_r_ = 0.0f;
-    blip_cycle_offset_ = 0;
+    // A pending $4017 reset can temporarily carry the previous mode's phase.
+    if (frame_reset_delay_ == 0 && frame_counter_cycles_ >= frame_period())
+        reader.fail();
 }
 
 // --- Envelope ---
@@ -498,12 +502,6 @@ void Apu::reset() {
     frame_counter_mode_ = false;
     frame_irq_inhibit_ = false;
     frame_irq_pending_ = false;
-    cycle_accumulator_ = 0.0;
-    current_mix_ = 0.0f;
-    sample_history_.fill(0.0f);
-    for (auto& chain : filters_)
-        chain.reset();
-    drc_rate_ = 1.0;
     cpu_cycles_ = 0;
     dmc_dma_delay_ = 0;
     dmc_dma_pending_ = false;
@@ -514,6 +512,17 @@ void Apu::reset() {
     dmc_dma_address_ = 0xC000;
     dmc_buffer_clock_ = false;
     dmc_dma_active_ = false;
+    reset_output();
+}
+
+void Apu::reset_output() {
+    cycle_accumulator_ = 0.0;
+    current_mix_ = 0.0f;
+    sample_history_.fill(0.0f);
+    for (auto& chain : filters_)
+        chain.reset();
+    drc_rate_ = 1.0;
+    cycles_per_sample_ = base_cycles_per_sample_;
     output_ring_.reset();
     prev_blip_mix_ = 0.0f;
     prev_blip_mix_r_ = 0.0f;
@@ -574,27 +583,8 @@ void Apu::set_sample_rate(int sample_rate) {
 
 void Apu::apply_settings(const AudioSettings& settings) {
     settings_ = settings;
-    sample_rate_ = settings_.sample_rate;
-    base_cycles_per_sample_ = cpu_clock_ / static_cast<double>(sample_rate_);
-    cycles_per_sample_ = base_cycles_per_sample_;
-    init_filters();
-    for (auto& chain : filters_)
-        chain.reset();
-    cycle_accumulator_ = 0.0;
-    current_mix_ = 0.0f;
-    sample_history_.fill(0.0f);
-    output_ring_.reset();
-    prev_blip_mix_ = 0.0f;
-    prev_blip_mix_r_ = 0.0f;
-    blip_cycle_offset_ = 0;
-    blip_buffer_.reset();
-    blip_buffer_.set_rates(cpu_clock_, static_cast<double>(sample_rate_));
-    blip_buffer_r_.reset();
-    blip_buffer_r_.set_rates(cpu_clock_, static_cast<double>(sample_rate_));
-    dither_state_ = 1;
-    prev_dither_random_ = 0.0f;
-    drc_rate_ = 1.0;
-    mix_dirty_ = true;
+    set_sample_rate(settings.sample_rate);
+    reset_output();
 }
 
 void Apu::set_memory_reader(MemoryReader reader) {

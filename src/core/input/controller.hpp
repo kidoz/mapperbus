@@ -37,6 +37,8 @@ class Controller {
     /// stay latched until the next strobe.
     void write(Byte value, Byte player2_mask = 0xFF);
 
+    // Two button bytes, two serial reports and the strobe flag.
+    static constexpr std::size_t kStateBytes = 5;
     void save_state(StateWriter& writer) const;
     void load_state(StateReader& reader);
 

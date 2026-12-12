@@ -534,13 +534,6 @@ void Fk23c::apply_state(RuntimeState state) {
 }
 
 void Fk23c::load_state(StateReader& reader) {
-    load_registers(reader, true);
-}
-void Fk23c::load_state_version(StateReader& reader, std::uint32_t) {
-    // Controller records follow the mapper in full-machine state versions 17+.
-    load_registers(reader, false);
-}
-void Fk23c::load_registers(StateReader& reader, bool exact_size) {
     const auto tag = reader.read<uint16_t>();
     const auto prg_size = reader.read<uint32_t>();
     const auto chr_size = reader.read<uint32_t>();
@@ -568,7 +561,7 @@ void Fk23c::load_registers(StateReader& reader, bool exact_size) {
     const Byte max_prg_msb = submapper_ == 3U ? 0x0FU : submapper_ == 5U ? 0x3FU : 0U;
     const Byte max_chr_msb = submapper_ == 3U ? 0x0FU : 0U;
     const bool valid =
-        reader.ok() && (!exact_size || reader.remaining() == 0U) && tag == state_tag() &&
+        reader.ok() && reader.remaining() == 0U && tag == state_tag() &&
         prg_size == prg_rom_.size() && chr_size == chr_rom_.size() &&
         state.prg_base <= (submapper_ == 5U ? 0x1FU : 0x7FU) && state.prg_base_msb <= max_prg_msb &&
         state.chr_base_msb <= max_chr_msb && state.extended <= (extended_profile ? 2U : 0U) &&

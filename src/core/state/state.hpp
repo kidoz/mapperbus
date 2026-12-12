@@ -134,6 +134,17 @@ class StateReader {
         pos_ += size;
     }
 
+    /// Isolate the next record without copying or exposing subsequent records.
+    [[nodiscard]] StateReader take_record(std::size_t size) {
+        if (!ok_ || size > remaining()) {
+            fail();
+            return StateReader({});
+        }
+        StateReader record(data_.subspan(pos_, size));
+        pos_ += size;
+        return record;
+    }
+
     /// Latches a failed load. Later reads zero their outputs and leave `ok()` false.
     void fail() {
         ok_ = false;

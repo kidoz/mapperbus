@@ -45,7 +45,8 @@ class Fds {
     void load_state(StateReader& reader,
                     bool extended = true,
                     bool timed_audio = true,
-                    bool watchdog = true);
+                    bool watchdog = true,
+                    const Fds* mounted = nullptr);
 
     /// Mounts a `.fds` image (optionally prefixed with the 16-byte "FDS\x1a"
     /// fwNES header). Returns false when the image is empty or larger than

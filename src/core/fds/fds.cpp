@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <string_view>
+#include <utility>
 
 #include "core/state/state.hpp"
 
@@ -94,15 +95,36 @@ void Fds::save_state(StateWriter& writer) const {
     writer.write<Byte>(watchdog_irq_flag_ ? 1 : 0);
 }
 
-void Fds::load_state(StateReader& reader, bool extended, bool timed_audio, bool watchdog) {
+void Fds::load_state(
+    StateReader& reader, bool extended, bool timed_audio, bool watchdog, const Fds* mounted) {
     std::vector<Byte> saved_stream;
     reader.read(loaded_);
     reader.read(num_sides_);
     reader.read(current_side_);
     reader.read(write_protected_);
-    const auto previous_disk = disk_data_;
+    const auto previous_disk = std::move(disk_data_);
     reader.read_bytes(disk_data_, kMaxDiskImageBytes);
-    dirty_ = dirty_ || disk_data_ != previous_disk;
+    if (mounted) {
+        // A machine snapshot may change disk contents, never the mounted media
+        // geometry. Validate before the standalone reader repairs old records.
+        if (!reader.ok() || loaded_ != mounted->loaded_ || num_sides_ != mounted->num_sides_ ||
+            disk_data_.size() != mounted->disk_data_.size() || current_side_ < -1 ||
+            current_side_ >= num_sides_) {
+            reader.fail();
+            return;
+        }
+        const bool changed = disk_data_ != mounted->disk_data_;
+        if (changed) {
+            Fds candidate;
+            if (!candidate.load_disk(disk_data_)) {
+                reader.fail();
+                return;
+            }
+        }
+        dirty_ = mounted->dirty_ || changed;
+    } else {
+        dirty_ = dirty_ || disk_data_ != previous_disk;
+    }
 
     reader.read(irq_reload_);
     reader.read(irq_timer_);
@@ -599,7 +621,15 @@ void Fds::synchronize_disk() {
     if (expected != 3)
         return;
     if (rewritten != disk_data_) {
-        disk_data_ = std::move(rewritten);
+        // A restored physical stream may include incomplete firmware writes.
+        // Publish only a side that the overlay reader can mount again.
+        Fds candidate;
+        candidate.disk_data_ = std::move(rewritten);
+        candidate.num_sides_ = num_sides_;
+        candidate.current_side_ = current_side_;
+        if (!candidate.rebuild_disk_stream())
+            return;
+        disk_data_ = std::move(candidate.disk_data_);
         dirty_ = true;
     }
 }

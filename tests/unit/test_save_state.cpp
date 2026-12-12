@@ -4,6 +4,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <vector>
 
 #include "../support/fds_image.hpp"
@@ -29,7 +30,55 @@ namespace {
     return h;
 }
 
+std::vector<Byte> mapper_test_image(int id) {
+    const Byte prg_banks = id == 528 ? 24 : id == 542 ? 16 : 2;
+    const Byte chr_banks = id == 528 ? 32 : id == 542 || id == 292 ? 64 : 1;
+    std::vector<Byte> data(16 + 16384 * prg_banks + 8192 * chr_banks);
+    data[0] = 'N';
+    data[1] = 'E';
+    data[2] = 'S';
+    data[3] = 0x1a;
+    data[4] = prg_banks;
+    data[5] = chr_banks;
+    data[6] = static_cast<Byte>(((id & 15) << 4) | 1);
+    data[7] = static_cast<Byte>((id & 240) | 8);
+    data[8] = static_cast<Byte>(id >> 8);
+    data[10] = id == 528 ? 7 : 0;
+    return data;
+}
+
 } // namespace
+
+TEST_CASE("Machine snapshots bound mapper records before external controller reports",
+          "[state][mapper]") {
+    register_builtin_mappers();
+    for (int id : {0, 134, 267, 292, 523, 524, 525, 526, 527, 528, 529, 530, 542}) {
+        CAPTURE(id);
+        auto cart = Cartridge::from_data(mapper_test_image(id), "test.nes");
+        REQUIRE(cart);
+        auto machine = std::make_unique<Emulator>();
+        REQUIRE(machine->load_cartridge(std::move(*cart), {}));
+        machine->power_on();
+        if (id == 525) {
+            for (auto version : {16U, 17U, 18U}) {
+                CAPTURE(version);
+                REQUIRE(machine->load_state(mapperbus::tests::legacy_state(*machine, version)));
+            }
+        }
+        machine->expansion_controller().set_button_state(0, Button::A, true);
+        machine->additional_expansion_controller().set_button_state(1, Button::B, true);
+        auto snapshot = machine->save_state();
+        machine->expansion_controller().set_button_state(0, Button::A, false);
+        machine->additional_expansion_controller().set_button_state(1, Button::B, false);
+        REQUIRE(machine->load_state(snapshot));
+        REQUIRE(machine->save_state() == snapshot);
+        snapshot.push_back(1);
+        CHECK_FALSE(machine->load_state(snapshot));
+        snapshot.pop_back();
+        CHECK_FALSE(machine->load_state(std::span(snapshot).first(snapshot.size() - 1)));
+        CHECK(machine->save_state() == snapshot);
+    }
+}
 
 TEST_CASE("Restoring a CPU snapshot restores its JAM latch", "[state][cpu]") {
     register_builtin_mappers();

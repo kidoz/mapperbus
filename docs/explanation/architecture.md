@@ -103,6 +103,17 @@ RAM. User configuration describes host preferences such as input mappings and
 audio settings. Keeping these separate means a UI preference does not become
 part of cartridge hardware state.
 
+On restore, the machine reserves the controller records appended in versions
+17 and 19 and gives the mapper a reader bounded to its own bytes. Both the
+mapper and the machine must consume their entire records. This keeps the
+existing snapshot layout readable without requiring mappers to understand
+controller versions.
+
+The drive restores into a temporary object. Its geometry must match the mounted
+disk, and changed sides must form a valid image. Only a successful machine
+restore replaces the drive and clears queued audio in the APU and playback
+backend. A failed import preserves pending disk writes and queued samples.
+
 Version 22 saves both MMC5 multiplier operands. Older snapshots initialize them to zero.
 
 Version 21 saves the CPU JAM latch. Restoring an older snapshot starts the CPU
