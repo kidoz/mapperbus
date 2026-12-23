@@ -28,7 +28,7 @@ diff -ruN a/meson.build b/meson.build
 +project(
 +  'sdl3',
 +  'c',
-+  version: '3.4.20',
++  version: '3.4.22',
 +  license: 'zlib',
 +  meson_version: '>=1.6',
 +  default_options: ['c_std=none'],
