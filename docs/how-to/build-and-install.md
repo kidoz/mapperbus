@@ -12,8 +12,8 @@ when its build directory already exists.
 - SDL3 3.4.0 or newer is required by the SDL3 frontend. Meson prefers an installed
   dependency and can fetch the wrap fallback. Tests similarly use Catch2 v3.
 - ROM archive loading uses libarchive 3.6 or newer. Meson prefers installed
-  zlib and liblzma libraries and otherwise uses the pinned zlib 1.3.2 and
-  liblzma 5.2.12 wraps; libarchive itself falls back to the pinned 3.8.11
+  zlib and liblzma libraries and otherwise uses the pinned zlib 1.4 and
+  liblzma 5.8.5 wraps; libarchive itself falls back to the pinned 3.8.12
   Meson port. The fallback needs a C compiler only.
   Optional codecs depend on the libraries available when configuring.
   To force the bundled libarchive build, add `--force-fallback-for=libarchive`

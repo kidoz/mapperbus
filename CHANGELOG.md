@@ -5,6 +5,17 @@ All notable changes to MapperBus are documented in this file.
 The format is based on Keep a Changelog, and this project adheres to Semantic
 Versioning.
 
+## [Unreleased]
+
+### Changed
+
+- Require NodalKit 0.8.1 or later for the GUI and update the bundled and
+  Arch Linux builds to 0.8.1.
+
+- Update the bundled dependency fallbacks to SDL3 3.4.22, libarchive 3.8.12,
+  zlib 1.4, and liblzma 5.8.5. liblzma 5.8.5 includes security fixes and uses
+  a project-maintained Meson port because WrapDB still ships 5.2.12.
+
 ## [0.7.1] - 2026-12-13
 
 ### Changed
@@ -492,6 +503,7 @@ Versioning.
 - Initial release with the emulator core, SDL3 frontend, CPU and GPU FSR
   upscaling, and BlipBuffer-based audio output.
 
+[Unreleased]: https://github.com/kidoz/mapperbus/compare/v0.7.1...HEAD
 [0.7.1]: https://github.com/kidoz/mapperbus/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/kidoz/mapperbus/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/kidoz/mapperbus/compare/v0.6.0...v0.6.1
