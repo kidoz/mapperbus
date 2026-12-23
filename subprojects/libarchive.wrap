@@ -1,8 +1,8 @@
 [wrap-file]
-directory = libarchive-3.8.11
-source_url = https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz
-source_filename = libarchive-3.8.11.tar.xz
-source_hash = a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2
+directory = libarchive-3.8.12
+source_url = https://github.com/libarchive/libarchive/releases/download/v3.8.12/libarchive-3.8.12.tar.xz
+source_filename = libarchive-3.8.12.tar.xz
+source_hash = eee4c0cd98fd69ca77fa1d8aaca8fc5ecbb93551f3f577ab4fa81cee86faa950
 patch_directory = libarchive
 
 [provide]
