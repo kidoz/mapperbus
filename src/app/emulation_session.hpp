@@ -187,6 +187,9 @@ class EmulationSession {
     /// Prefer the configured directory; only a missing file falls back to the legacy sibling.
     [[nodiscard]] core::Result<std::string> state_load_path_for_slot(int slot = 0) const;
 
+    [[nodiscard]] bool run_ahead_enabled() const {
+        return prediction_ != nullptr;
+    }
     [[nodiscard]] bool initialized() const {
         return initialized_;
     }
@@ -237,7 +240,7 @@ class EmulationSession {
     std::array<bool, 256> sampled_keys_{};
     std::deque<core::Byte> pending_scancodes_;
     core::Result<void> request_disk_save();
-    void submit_current_frame();
+    void submit_current_frame(bool predict);
     void suspend_live_microphone();
     void clear_microphone_playback();
     [[nodiscard]] float smooth_audio_fill_ratio(float fill_ratio);
@@ -254,6 +257,8 @@ class EmulationSession {
 
     core::AudioSettings audio_settings_;
     std::shared_ptr<core::Emulator> emulator_;
+    std::unique_ptr<core::Emulator> prediction_;
+    bool showing_prediction_ = false;
     std::unique_ptr<platform::VideoBackend> video_;
     std::unique_ptr<platform::AudioBackend> audio_;
     std::unique_ptr<platform::InputBackend> input_;

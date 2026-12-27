@@ -110,6 +110,7 @@ int main(int argc, char* argv[]) try {
         mapperbus::core::logger::info("  --gpu                 GPU-accelerated upscaling (xBRZ)");
         mapperbus::core::logger::info("  --gpu-fsr             Use Native GPU MSL FSR1 upscaling");
         mapperbus::core::logger::info("  --fsr                 Use CPU FSR 1.0 upscaling");
+        mapperbus::core::logger::info("  --run-ahead / --no-run-ahead  predict one video frame");
         mapperbus::core::logger::info("  --sample-rate N       audio sample rate (default: 96000)");
         mapperbus::core::logger::info("  --resampling MODE     blip or cubic (default: blip)");
         mapperbus::core::logger::info(
@@ -186,6 +187,7 @@ int main(int argc, char* argv[]) try {
         return EXIT_FAILURE;
     }
     auto& mapperbus_config = *loaded_configuration;
+    cartridge_options.run_ahead = mapperbus_config.frontend.run_ahead;
     auto microphone_settings = mapperbus_config.microphone;
     mapperbus::app::ControllerHardwareOverrides controller_overrides;
     auto state_storage = mapperbus_config.save_states;
@@ -213,6 +215,10 @@ int main(int argc, char* argv[]) try {
             use_gpu_fsr = true;
         } else if (std::strcmp(argv[i], "--fsr") == 0) {
             use_fsr = true;
+        } else if (std::strcmp(argv[i], "--run-ahead") == 0) {
+            cartridge_options.run_ahead = true;
+        } else if (std::strcmp(argv[i], "--no-run-ahead") == 0) {
+            cartridge_options.run_ahead = false;
         } else if (std::strcmp(argv[i], "--sample-rate") == 0) {
             const auto rate =
                 i + 1 < argc ? integer_in_range(argv[++i], 8000, 192000) : std::nullopt;
@@ -476,6 +482,8 @@ int main(int argc, char* argv[]) try {
         return EXIT_FAILURE;
     }
 
+    if (cartridge_options.run_ahead && !app.session().run_ahead_enabled())
+        mapperbus::core::logger::warn("Run-ahead unavailable for this cartridge");
     mapperbus::app::apply_controller_hardware(
         app.session().emulator(),
         mapperbus::app::controller_hardware_for_game(

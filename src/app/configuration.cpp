@@ -405,6 +405,10 @@ void apply_setting(MapperBusConfiguration& configuration,
             std::clamp(parse_int(value, 100, full_key), 0, 100);
         return;
     }
+    if (full_key == "frontend.run_ahead") {
+        configuration.frontend.run_ahead = parse_bool_setting(value, false, full_key);
+        return;
+    }
     if (full_key == "frontend.region") {
         configuration.frontend.region = parse_region_preference(value);
         return;
@@ -1050,6 +1054,7 @@ void write_configuration(std::ostream& file, const MapperBusConfiguration& confi
     file << "picture_fit=" << configuration.frontend.picture_fit_index << '\n';
     file << "ui_density=" << configuration.frontend.ui_density_index << '\n';
     file << "settings_page=" << configuration.frontend.settings_page_index << '\n';
+    file << "run_ahead=" << (configuration.frontend.run_ahead ? "true" : "false") << '\n';
     file << "audio_muted=" << (configuration.frontend.audio_muted ? "true" : "false") << '\n';
     file << "audio_volume=" << configuration.frontend.audio_volume_percent << '\n';
     file << "region=" << region_preference_token(configuration.frontend.region) << "\n\n";

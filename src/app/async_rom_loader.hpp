@@ -37,6 +37,7 @@ struct PreparedRom {
     std::string member;
     std::filesystem::path state_directory;
     std::vector<std::string> members;
+    std::unique_ptr<core::Emulator> prediction = {};
 };
 
 [[nodiscard]] core::Result<PreparedRom> prepare_rom(const RomLoadRequest& request,

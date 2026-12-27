@@ -90,6 +90,7 @@ core::Result<void> EmulationSession::open_rom(const std::string& rom_path,
             return saved;
     }
     finish_rewind();
+    std::unique_ptr<core::Emulator> prediction;
     auto result = load_rom_source(*emulator_,
                                   rom_path,
                                   member,
@@ -99,12 +100,14 @@ core::Result<void> EmulationSession::open_rom(const std::string& rom_path,
                                   dcs_option_path,
                                   {},
                                   board_profile,
-                                  cartridge_options);
+                                  cartridge_options,
+                                  &prediction);
     if (!result) {
         return std::unexpected(result.error());
     }
 
     clear_rewind();
+    prediction_ = std::move(prediction);
     suspend_live_microphone();
     emulator_->set_microphone_active(false);
     emulator_->power_on();
@@ -131,6 +134,7 @@ void EmulationSession::adopt_rom(PreparedRom media) {
     // Outgoing persistence was checked by the worker. Retirement performs no I/O.
     emulator_->set_persistence_enabled(false);
     emulator_ = std::move(media.emulator);
+    prediction_ = std::move(media.prediction);
     emulator_->set_persistence_enabled(true);
     suspend_live_microphone();
     turbo_input_.reset();
@@ -290,6 +294,7 @@ core::Result<void> EmulationSession::close_rom() {
     turbo_input_.reset();
     configure_cartridge_keyboard();
     clear_rewind();
+    prediction_.reset();
     rom_loaded_ = false;
     running_ = false;
     // Resume a suspended device as well as clearing the session flag.
@@ -364,7 +369,7 @@ TickResult EmulationSession::tick(bool allow_rewind) {
             }
         }
     }
-    submit_current_frame();
+    submit_current_frame(true);
     return TickResult::FrameAdvanced;
 }
 
@@ -390,7 +395,7 @@ TickResult EmulationSession::step_frame() {
 
     sync_input();
     emulator_->step_frame();
-    submit_current_frame();
+    submit_current_frame(false);
     return TickResult::FrameAdvanced;
 }
 
@@ -477,7 +482,8 @@ void EmulationSession::set_region(core::Region region) {
 }
 
 bool EmulationSession::needs_audio_preroll() const {
-    return audio_->buffer_size_frames() > 0 && audio_queued_samples() < audio_low_watermark_samples();
+    return audio_->buffer_size_frames() > 0 &&
+           audio_queued_samples() < audio_low_watermark_samples();
 }
 
 int EmulationSession::audio_queued_samples() const {
@@ -621,6 +627,7 @@ void EmulationSession::after_state_restore() {
 void EmulationSession::finish_rewind() {
     if (!rewinding())
         return;
+    showing_prediction_ = false;
     if (rewind_.restore(*emulator_)) {
         after_state_restore();
     } else {
@@ -634,10 +641,13 @@ void EmulationSession::finish_rewind() {
 void EmulationSession::clear_rewind() {
     if (rewinding())
         audio_->resume();
+    showing_prediction_ = false;
     rewind_.clear();
 }
 
 const core::FrameBuffer& EmulationSession::display_frame() const {
+    if (showing_prediction_ && !rewinding())
+        return prediction_->frame_buffer();
     if (const auto* picture = rewind_.picture())
         return *picture;
     return emulator_->frame_buffer();
@@ -729,7 +739,7 @@ void EmulationSession::sync_input() {
     emulator_->set_microphone_active(microphone);
 }
 
-void EmulationSession::submit_current_frame() {
+void EmulationSession::submit_current_frame(bool predict) {
     const auto& frame = emulator_->frame_buffer();
     // Feed the device before a potentially blocking VSync present.
     const std::size_t count = emulator_->drain_audio(audio_staging_.data(), audio_staging_.size());
@@ -745,7 +755,19 @@ void EmulationSession::submit_current_frame() {
                                         0.0f,
                                         1.0f);
     emulator_->update_audio_rate_control(smooth_audio_fill_ratio(fill_ratio));
-    video_->render(frame);
+    // Only the second machine rolls forward. Reuse the sampled button levels,
+    // never poll the host twice or send speculative audio/saves to the user.
+    showing_prediction_ = false;
+    if (predict && prediction_) {
+        if (prediction_->load_state(emulator_->save_state())) {
+            prediction_->step_frame();
+            showing_prediction_ = true;
+        } else {
+            core::logger::warn("Run-ahead disabled: cannot restore the prediction machine");
+            prediction_.reset();
+        }
+    }
+    video_->render(showing_prediction_ ? prediction_->frame_buffer() : frame);
     rewind_.record(*emulator_, frame);
 }
 

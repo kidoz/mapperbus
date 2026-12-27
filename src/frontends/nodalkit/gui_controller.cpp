@@ -2189,6 +2189,7 @@ void MapperBusGuiController::attempt_open(std::string rom_path,
     close_settings();
     paused_before_rom_load_ = session_->paused();
     session_->set_paused(true);
+    cartridge_options.run_ahead = configuration_.frontend.run_ahead;
     loading_request_ = app::RomLoadRequest{
         .path = std::move(rom_path),
         .member = std::move(member),
@@ -2638,7 +2639,10 @@ void MapperBusGuiController::finish_rom_open(const std::string& rom_path,
     last_tick_time_ = std::chrono::steady_clock::now();
     refresh_preview();
     set_message("Loaded " + title_for_display(member.empty() ? rom_path : member) +
-                (dcs_pair ? " with DCS option ROM." : "."));
+                (dcs_pair ? " with DCS option ROM." : ".") +
+                (configuration_.frontend.run_ahead && !session_->run_ahead_enabled()
+                     ? " Run-ahead unavailable for this cartridge."
+                     : ""));
     refresh_ui();
     fit_window_to_picture();
     focus_game_surface();

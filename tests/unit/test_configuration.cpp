@@ -801,6 +801,7 @@ TEST_CASE("MapperBus configuration round-trips universal settings", "[app][confi
     configuration.frontend.audio_muted = true;
     configuration.frontend.audio_volume_percent = 40;
     configuration.frontend.region = RegionPreference::Pal;
+    configuration.frontend.run_ahead = true;
     configuration.microphone = {.enabled = true, .device = "Input #1; \"USB\"", .sensitivity = 72};
     configuration.microphone.audio_enabled = true;
     configuration.microphone.volume_percent = 63;
@@ -836,6 +837,8 @@ TEST_CASE("MapperBus configuration round-trips universal settings", "[app][confi
     REQUIRE(loaded.frontend.audio_muted);
     REQUIRE(loaded.frontend.audio_volume_percent == 40);
     REQUIRE(loaded.frontend.region == RegionPreference::Pal);
+    REQUIRE(loaded.frontend.run_ahead);
+    CHECK_FALSE(MapperBusConfiguration{}.frontend.run_ahead);
     CHECK(loaded.microphone.enabled);
     CHECK(loaded.microphone.device == configuration.microphone.device);
     CHECK(loaded.microphone.sensitivity == 72);

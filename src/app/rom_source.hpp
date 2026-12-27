@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <stop_token>
 #include <string>
@@ -34,6 +35,7 @@ inline constexpr std::string_view kRomLoadCancelled = "Opening ROM cancelled";
 struct CartridgeLaunchOptions {
     std::string game_doctor_bios_path = {};
     std::optional<core::Byte> vs_dips = std::nullopt;
+    bool run_ahead = false;
 };
 
 [[nodiscard]] std::optional<core::Byte> parse_vs_dips(std::string_view value);
@@ -64,6 +66,7 @@ using FdsBiosRead = std::function<core::Result<std::vector<core::Byte>>(const st
     const std::string& dcs_option_path = {},
     const std::string& datach_save_path = {},
     std::string_view board_profile = {},
-    const CartridgeLaunchOptions& cartridge_options = {});
+    const CartridgeLaunchOptions& cartridge_options = {},
+    std::unique_ptr<core::Emulator>* prediction = nullptr);
 
 } // namespace mapperbus::app

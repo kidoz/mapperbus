@@ -958,10 +958,13 @@ TEST_CASE("Async archive discovery returns a choice before loading an exact memb
     CHECK_FALSE(listed->emulator);
     REQUIRE(listed->members.size() == 2);
     request.member = "two.nes";
+    request.cartridge_options.run_ahead = true;
     REQUIRE(loader.start(request));
     auto loaded = wait_for_rom(loader);
     REQUIRE(loaded);
     REQUIRE(loaded->emulator);
+    REQUIRE(loaded->prediction);
+    CHECK(loaded->prediction->content_hash() == loaded->emulator->content_hash());
     CHECK(loaded->member == "two.nes");
     loaded->emulator->step_frame();
     CHECK(loaded->emulator->read_cpu(0x6000) == 2);
@@ -981,6 +984,7 @@ TEST_CASE("Async FDS preparation validates BIOS and restores disk overlays",
     request.fds_bios_path = bios.string();
     request.persistence_directory = fixture.root / "data";
     request.state_storage.directory = fixture.root / "states";
+    request.cartridge_options.run_ahead = true;
     const auto identity = core::rom_sha256(disk);
     const auto save =
         request.persistence_directory / "fds" / (core::sha256_hex(identity) + ".fds-save");
@@ -998,6 +1002,7 @@ TEST_CASE("Async FDS preparation validates BIOS and restores disk overlays",
     auto prepared = wait_for_rom(loader);
     REQUIRE(prepared);
     REQUIRE(prepared->emulator);
+    CHECK_FALSE(prepared->prediction);
     CHECK(prepared->emulator->is_fds());
     CHECK(prepared->emulator->fds().side_count() == 2);
     CHECK(prepared->emulator->fds().disk_image()[75] == 42);

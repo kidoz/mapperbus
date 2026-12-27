@@ -297,7 +297,8 @@ core::Result<std::string> load_rom_source(core::Emulator& emulator,
                                           const std::string& dcs_option_path,
                                           const std::string& datach_save_path,
                                           std::string_view board_profile,
-                                          const CartridgeLaunchOptions& cartridge_options) {
+                                          const CartridgeLaunchOptions& cartridge_options,
+                                          std::unique_ptr<core::Emulator>* prediction) {
     if (control.stop.stop_requested())
         return cancelled_error();
     const auto storage =
@@ -326,7 +327,37 @@ core::Result<std::string> load_rom_source(core::Emulator& emulator,
             return std::unexpected(read.error());
         option = std::move(*read);
     }
-    const auto& [game_doctor_bios_path, vs_dips] = cartridge_options;
+    const auto& [game_doctor_bios_path, vs_dips, run_ahead] = cartridge_options;
+    // Build the optional second machine from the very same bytes, before the
+    // GUI worker hands off the ROM. It has no battery or other persistence path.
+    const auto parse_image = [&](std::span<const core::Byte> bytes,
+                                 std::string_view name) -> core::Result<core::Cartridge> {
+        auto primary = core::Cartridge::from_data(bytes, name, option);
+        if (!primary || !run_ahead || !prediction || control.stop.stop_requested() ||
+            !board_profile.empty() || !option.empty() || primary->vs_cabinet())
+            return primary;
+        // Limit prediction to common cartridge boards without special peripherals.
+        switch (primary->header().mapper_number) {
+        case 0:
+        case 1:
+        case 2:
+        case 3:
+        case 4:
+        case 7:
+        case 66:
+            break;
+        default:
+            return primary;
+        }
+        auto copy = core::Cartridge::from_data(bytes, name);
+        auto machine = std::make_unique<core::Emulator>(emulator.audio_settings());
+        machine->set_persistence_enabled(false);
+        if (copy && machine->load_cartridge(std::move(*copy), {})) {
+            machine->power_on();
+            *prediction = std::move(machine);
+        }
+        return primary;
+    };
     const auto configure_cartridge = [&](core::Cartridge& cartridge) -> core::Result<void> {
         if (!game_doctor_bios_path.empty()) {
             auto bios = core::read_binary_file_capped(
@@ -372,7 +403,14 @@ core::Result<std::string> load_rom_source(core::Emulator& emulator,
                 return std::unexpected("--datach-save requires mapper 157");
             loaded = load_fds_source(emulator, *disk, fds_bios_path, storage, control);
         } else {
-            auto cartridge = core::Cartridge::from_file(path, option);
+            auto cartridge = [&]() -> core::Result<core::Cartridge> {
+                if (!run_ahead || !prediction)
+                    return core::Cartridge::from_file(path, option);
+                auto bytes = core::read_binary_file_capped(path, core::kMaxRomBytes, "ROM file");
+                if (!bytes)
+                    return std::unexpected(bytes.error());
+                return parse_image(*bytes, path);
+            }();
             if (control.stop.stop_requested())
                 return cancelled_error();
             if (!cartridge)
@@ -435,7 +473,7 @@ core::Result<std::string> load_rom_source(core::Emulator& emulator,
     }
     if (control.stop.stop_requested())
         return cancelled_error();
-    auto cartridge = core::Cartridge::from_data(contents->data, selected, option);
+    auto cartridge = parse_image(contents->data, selected);
     if (control.stop.stop_requested())
         return cancelled_error();
     if (!cartridge) {

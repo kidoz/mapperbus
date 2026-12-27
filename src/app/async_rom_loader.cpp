@@ -51,7 +51,8 @@ core::Result<PreparedRom> prepare_rom(const RomLoadRequest& request, std::stop_t
                                   request.dcs_option_path,
                                   {},
                                   request.board_profile,
-                                  request.cartridge_options);
+                                  request.cartridge_options,
+                                  &media.prediction);
     if (!loaded)
         return std::unexpected(loaded.error());
     if (stop.stop_requested())
