@@ -1,10 +1,10 @@
 # Input lag in MapperBus
 
-A button press can affect the first frame that samples it. In a headless
-experiment with the SDL3 frontend's main loop, the longest waits usually
-occurred **before** that sample. The audio device's buffer size affected how
-often the emulator could start a frame. The experiment ends when the session
-hands off a framebuffer. Physical button-to-screen latency remains unmeasured.
+A button press can affect the first frame that samples it. On the test Mac
+with 48 kHz audio and 2,048-frame reads, pacing SDL3 to the console clock
+reduced the 95th percentile from about 39 ms to 22 ms with VSync enabled.
+That measures a synthetic button change through the return of SDL's present
+call. Physical button-to-screen latency remains unmeasured.
 
 ## Where the time goes
 
@@ -39,11 +39,20 @@ hands off a framebuffer. Physical button-to-screen latency remains unmeasured.
 
 ## Why audio affects input
 
-The session reserves the larger of 25 ms of samples and one device buffer.
-Above twice that reserve, [the SDL3 app loop](../../src/app/app.cpp) sleeps
-for 1 ms and retries. When the device takes a large chunk, several frames can
-then run close together. A press just after that burst may wait for the next
-chunk. The GUI also uses the lower threshold to refill active audio early.
+Previously the SDL3 frontend could advance as fast as the audio queue allowed.
+When the device took a large chunk, several frames could run close together.
+A press just after that burst could wait for the next chunk.
+
+[The SDL3 app loop](../../src/app/app.cpp) now waits for
+[region-based deadlines](../../src/app/frame_pacer.hpp) before the next input
+poll. Time spent emulating and presenting counts toward each deadline. A stall
+of a full period beyond the deadline resets the schedule. The session queues
+sound before presenting so a blocking present does not hold up that audio.
+
+Both frontends reserve the larger of 25 ms of samples and one device buffer.
+SDL3 skips the wait if playback needs a refill and retries every millisecond
+above twice the reserve. NodalKit already has a wall-clock accumulator and
+uses its own timer for refills. The core's timing rules stay the same.
 
 For example, at 48 kHz a 2,048-frame read spans 42.67 ms and the upper threshold
 is 85.33 ms. With 512 frames those numbers are 10.67 ms and 50 ms. The queue
@@ -54,7 +63,28 @@ sample frames and queries the [opened device](https://wiki.libsdl.org/SDL3/SDL_G
 A real device may change the [requested buffer size](https://wiki.libsdl.org/SDL3/SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES)
 or sample rate.
 
-## Headless experiment
+## Optional run-ahead
+
+For games that take an extra frame to react, start SDL3 with `--run-ahead`.
+Use `--no-run-ahead` to override a saved preference. To opt in for both SDL3
+and NodalKit, set `run_ahead=true` under `[frontend]` in the
+[configuration file](../reference/configuration.md) before launch. The
+default is off. This setting applies to all supported games, so a process
+override is useful when only one game needs it.
+
+After each normal frame a second emulator loads the primary machine's state
+and simulates the next frame with the same button levels. Only that picture is
+shown. The primary machine still supplies audio, save data, rewind checkpoints
+and manual frame steps. Prediction costs another ROM copy, a state transfer
+and an extra frame of CPU work. Rapid reversals and turbo can expose a wrong
+prediction. Turn it off if movement jumps or playback falls behind.
+
+The loader enables prediction for standard cartridges on mappers 0, 1, 2, 3,
+4, 7 and 66, including archive members. Vs. cabinets, explicit board profiles,
+DCS pairs, FDS and other boards continue normally without prediction. A failed
+state restore disables prediction for the current load.
+
+## Baseline before pacing
 
 [The probe](../../tools/probe_input_lag.cpp) runs the production app loop,
 session, core and SDL3 audio backend with SDL's dummy driver. A synthetic NTSC
@@ -94,19 +124,63 @@ ROM and the absence of real input, scaling and display work limit the result
 to this workload. The experiment cannot establish the best default, an audio
 underrun rate, or NodalKit's latency.
 
+## Device and presentation measurements
+
+On the same Mac, the probe used CoreAudio at 48 kHz and the SDL GPU renderer.
+The baseline used the original loop at `dede392` with measurement hooks.
+The paced build used the loop in `4075ff4` with the same probe. Each cell below
+shows median / 95th percentile in milliseconds, with 160 transitions per run.
+Each build ran the six rows in order. All 1,920 transitions matched.
+
+| Endpoint | Device frames | Baseline | Paced |
+|---|---:|---:|---:|
+| Framebuffer, no window | 2,048 | 18.06 / 41.64 | 13.29 / 20.84 |
+| Framebuffer, no window | 512 | 10.44 / 22.86 | 13.39 / 20.86 |
+| Present return, VSync off | 2,048 | 16.36 / 38.49 | 12.94 / 21.67 |
+| Present return, VSync off | 512 | 10.65 / 24.14 | 13.91 / 21.56 |
+| Present return, VSync on | 2,048 | 16.10 / 39.15 | 13.12 / 21.45 |
+| Present return, VSync on | 512 | 13.47 / 28.62 | 15.21 / 22.81 |
+
+The large-buffer tail improved in every mode. At 512 frames the median rose
+by 1.7–3.3 ms even as the 95th percentile fell. Keep the existing buffer
+and VSync defaults. The paced runs give little evidence for a universal
+advantage to smaller buffers or either VSync setting.
+
+The probe sends silence with the same sample counts as gameplay. After warm-up
+the [SDL audio callback](https://wiki.libsdl.org/SDL3/SDL_SetAudioStreamGetCallback)
+requested additional bytes on zero of 5,565 baseline reads and zero of 5,563
+paced reads. This checks stream supply. It cannot detect downstream audio
+glitches. The window shows a small gray marker and the probe checks the
+renderer VSync setting. No physical input device or optical sensor was involved.
+
+A follow-up release run on the combined build used a test ROM with one frame
+of intentional input delay. With run-ahead enabled, all 160 transitions appeared
+on the first advancing tick, with a 22.12 ms 95th percentile to present return
+at 48 kHz, 2,048 frames and VSync on. The unmodified game timeline still
+showed the extra frame in the session test. This verifies the synthetic case
+only. Commercial games and the NodalKit display path were not benchmarked.
+
 ### Reproduce
 
 From the repository root with a release build configured with SDL3 and tests
 enabled, substitute your build directory below. The probe is an optional
 Ninja target. It generates and removes its own ROM and takes about two minutes
-for six runs.
+for the six device runs. The current build measures the paced loop.
 
 ```sh
 ninja -C buildDir-release-gui tests/probe-input-lag
 probe=buildDir-release-gui/tests/probe-input-lag
-"$probe" 96000 2048 && "$probe" 48000 2048 && "$probe" 48000 512 &&
-"$probe" 48000 512 && "$probe" 48000 2048 && "$probe" 96000 2048
+for mode in device immediate vsync; do
+    "$probe" 48000 2048 "$mode"
+    "$probe" 48000 512 "$mode"
+done
+"$probe" 48000 2048 vsync run-ahead
 ```
+
+Omit the mode for the headless dummy driver. The combined build's dummy
+95th percentiles were 18.01 ms at 96 kHz / 2,048, 17.90 ms at 48 kHz / 2,048
+and 18.40 ms at 48 kHz / 512 in one run each. These are diagnostic results,
+not timing guarantees.
 
 ## How to isolate lag during play
 
@@ -115,8 +189,7 @@ probe=buildDir-release-gui/tests/probe-input-lag
   with the same scene without the input. If movement starts on step three,
   two extra emulated frames elapsed for that action. This follows
   [Libretro's frame-step method](https://docs.libretro.com/guides/runahead/).
-  Run-ahead would require extra emulation and reliable state restoration. It
-  addresses game delay and would have no extra frame to remove in the probe.
+  A game that already reacts on step one has no extra frame to remove.
 - **Test pacing separately.** Keep the same controller, scene, display mode
   and scaler. Compare [audio buffer settings](../reference/configuration.md)
   at the same actual rate. Record the negotiated size, intervals between

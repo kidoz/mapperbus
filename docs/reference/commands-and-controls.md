@@ -21,6 +21,7 @@ region use their own startup defaults.
 | `--gpu` | Flag | Select GPU xBRZ; requires a scale factor |
 | `--gpu-fsr` | Flag | Select GPU FSR 1; requires a scale factor |
 | `--fsr` | Flag | Select CPU FSR 1; requires a scale factor |
+| `--run-ahead` / `--no-run-ahead` | Flag | Override [one-frame video prediction](../explanation/input-lag.md#optional-run-ahead) for this process. Off on fresh installs. |
 | `--sample-rate N` | Integer Hz | `96000` requested; device rate can differ |
 | `--resampling MODE` | `blip`, `cubic` | `blip` |
 | `--filter-mode MODE` | `accurate`, `enhanced`, `unfiltered` | `accurate` |

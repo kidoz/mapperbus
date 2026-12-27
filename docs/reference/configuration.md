@@ -91,6 +91,7 @@ as GUI presentation settings or as its startup region override.
 | `preview_scale` | `0` | Index 0–3 in the GUI's preview-scale choices |
 | `picture_fit` | `0` | Index 0–2 in the GUI's picture-fit choices: 4:3 letterbox, fill with a center crop, or stretch to the window |
 | `ui_density` | `0` | Index 0–3 in the GUI's density choices |
+| `run_ahead` | `false` | Enable [one-frame video prediction](../explanation/input-lag.md#optional-run-ahead) in SDL3 and NodalKit for supported cartridges. |
 | `audio_muted` | `false` | Boolean |
 | `audio_volume` | `100` | Integer percentage, 0–100 |
 | `region` | `auto` | `auto`, `ntsc`, `pal`, `hybrid` |
@@ -534,8 +535,8 @@ aliases. Boolean values accept `true/false`, `yes/no`, `on/off`, and `1/0`.
 | `drc_deadzone` | `0.05` | Decimal, 0–1 |
 | `drc_rate_adjustment` | `0.005` | Decimal, 0–0.05 |
 
-The GUI refills playback below 25 ms or one actual device buffer queued,
-whichever is larger, and applies backpressure above twice that reserve. This
+Both interactive frontends refill playback below 25 ms or one actual device buffer queued,
+whichever is larger, and apply backpressure above twice that reserve. This
 prevents large device reads from starving playback at lower sample rates. The
 device may choose a different buffer size from the configured `buffer_size` hint.
 
