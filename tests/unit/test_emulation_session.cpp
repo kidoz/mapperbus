@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <cstdint>
@@ -16,6 +17,7 @@
 #include "app/session_actions.hpp"
 #include "core/mappers/mapper_registry.hpp"
 #include "platform/audio/audio_backend.hpp"
+#include "platform/audio/null_audio.hpp"
 #include "platform/input/null_input.hpp"
 #include "platform/video/null_video.hpp"
 #include "platform/video/upscaler.hpp"
@@ -796,6 +798,9 @@ TEST_CASE("Run-ahead predicts only video for a game with one frame of delay", "[
     auto reference = std::make_unique<core::Emulator>();
     REQUIRE(reference->load_cartridge(rom.string()));
     reference->power_on();
+    // Start both timelines from identical bytes. Native APU channel records
+    // include padding which can differ between independently allocated machines.
+    REQUIRE(reference->load_state(session.emulator().save_state()));
     constexpr auto center = 120 * core::kScreenWidth + 128;
     for (int i = 0; i < 10; ++i) {
         const bool pressed = i >= 3 && i < 6;
@@ -804,7 +809,7 @@ TEST_CASE("Run-ahead predicts only video for a game with one frame of delay", "[
         reference->step_frame();
         REQUIRE(session.tick() == TickResult::FrameAdvanced);
         REQUIRE(session.run_ahead_enabled());
-        CHECK(session.emulator().save_state() == reference->save_state());
+        REQUIRE(std::ranges::equal(session.emulator().save_state(), reference->save_state()));
         CHECK(pad->poll_count == i + 1);
         CHECK(sound->queued_batches == i + 1);
         CHECK(output->render_calls == i + 1);
@@ -815,8 +820,13 @@ TEST_CASE("Run-ahead predicts only video for a game with one frame of delay", "[
                   (i >= 4 && i < 7 ? 0xFFFFFEFFU : 0xFF000000U));
         }
     }
-    session.set_paused(true);
+    const auto saved = session.emulator().save_state();
     pad->hold(0, platform::InputAction::A);
+    REQUIRE(session.tick() == TickResult::FrameAdvanced);
+    CHECK(session.display_frame().pixels[center] == 0xFFFFFEFFU);
+    REQUIRE(session.load_state_data(saved));
+    CHECK(&session.display_frame() == &session.emulator().frame_buffer());
+    session.set_paused(true);
     REQUIRE(session.step_frame() == TickResult::FrameAdvanced);
     CHECK(session.display_frame().pixels[center] == 0xFF000000U);
     REQUIRE(session.step_frame() == TickResult::FrameAdvanced);
@@ -824,6 +834,39 @@ TEST_CASE("Run-ahead predicts only video for a game with one frame of delay", "[
     REQUIRE(session.open_rom(rom.string()));
     CHECK_FALSE(session.run_ahead_enabled());
     std::filesystem::remove(rom);
+}
+
+TEST_CASE("Run-ahead restores common cartridge snapshots and preserves rewind",
+          "[app][run-ahead]") {
+    core::register_builtin_mappers();
+    constexpr core::Byte spin[] = {0x4C, 0x00, 0xC0};
+    for (const int mapper : {0, 1, 2, 3, 4, 7, 66, 73}) {
+        CAPTURE(mapper);
+        const auto rom = tests::build_ines_rom("prediction-" + std::to_string(mapper),
+                                               static_cast<core::Byte>(mapper),
+                                               2,
+                                               mapper == 7 || mapper == 2 ? 0 : 1,
+                                               spin);
+        auto input = std::make_unique<tests::RewindInput>();
+        auto* pad = input.get();
+        EmulationSession session(std::make_unique<platform::NullVideo>(),
+                                 std::make_unique<platform::NullAudio>(),
+                                 std::move(input));
+        REQUIRE(session.open_rom(rom.string(), {}, {}, {}, {.run_ahead = true}));
+        const bool supported = mapper != 73;
+        REQUIRE(session.run_ahead_enabled() == supported);
+        REQUIRE(session.tick() == TickResult::FrameAdvanced);
+        const auto first = session.emulator().cpu().cycles();
+        REQUIRE(session.tick() == TickResult::FrameAdvanced);
+        REQUIRE(session.run_ahead_enabled() == supported);
+        pad->held = true;
+        REQUIRE(session.tick() == TickResult::RewindPreview);
+        session.set_paused(true);
+        CHECK(session.emulator().cpu().cycles() == first);
+        REQUIRE(session.close_rom());
+        CHECK_FALSE(session.run_ahead_enabled());
+        std::filesystem::remove(rom);
+    }
 }
 
 TEST_CASE("Keyboard Transformer receives host key presses and releases through the session",

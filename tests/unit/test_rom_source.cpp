@@ -825,9 +825,15 @@ TEST_CASE("Background preparation reads persistence but never writes discarded m
     RomLoadRequest request;
     request.path = path.string();
     request.state_storage.directory = fixture.root / "states";
+    request.cartridge_options.run_ahead = true;
     auto prepared = prepare_rom(request);
     REQUIRE(prepared);
     REQUIRE(prepared->emulator);
+    REQUIRE(prepared->prediction);
+    REQUIRE(prepared->prediction->load_state(prepared->emulator->save_state()));
+    prepared->prediction->step_frame();
+    CHECK(prepared->prediction->read_cpu(0x6000) == 42);
+    prepared->prediction.reset();
     CHECK(prepared->emulator->read_cpu(0x6000) == 73);
     prepared->emulator->step_frame();
     CHECK(prepared->emulator->read_cpu(0x6000) == 42);
