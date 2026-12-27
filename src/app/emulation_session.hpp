@@ -208,6 +208,7 @@ class EmulationSession {
     [[nodiscard]] const std::string& current_rom_member() const {
         return current_rom_member_;
     }
+    [[nodiscard]] bool needs_audio_preroll() const;
     [[nodiscard]] int audio_queued_samples() const;
     [[nodiscard]] int audio_low_watermark_samples() const;
     [[nodiscard]] int audio_high_watermark_samples() const;

@@ -3,6 +3,8 @@
 #include <chrono>
 #include <thread>
 
+#include "app/frame_pacer.hpp"
+
 namespace mapperbus::app {
 
 App::App(std::unique_ptr<platform::VideoBackend> video,
@@ -26,23 +28,35 @@ core::Result<void> App::initialize(const std::string& rom_path,
 }
 
 void App::run(const std::function<void(EmulationSession&)>& after_tick) {
+    FramePacer pacer;
     while (session_.running()) {
-        switch (session_.tick()) {
+        const auto start = FramePacer::Clock::now();
+        const auto result = session_.tick();
+        if (result == TickResult::Stopped)
+            return;
+        if (after_tick)
+            after_tick(session_);
+        if (!session_.running())
+            return;
+        switch (result) {
         case TickResult::AudioBackpressure:
         case TickResult::RewindWaiting:
         case TickResult::RewindPreview:
         case TickResult::Paused:
+        case TickResult::NoCartridge:
+            pacer.reset();
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
             break;
         case TickResult::FrameAdvanced:
-        case TickResult::NoCartridge:
+            if (session_.paused() || session_.persistence_active()) {
+                pacer.reset();
+                break;
+            }
+            std::this_thread::sleep_until(pacer.advance(
+                start, session_.emulator().region(), session_.needs_audio_preroll()));
             break;
         case TickResult::Stopped:
             return;
-        }
-
-        if (after_tick) {
-            after_tick(session_);
         }
     }
 }

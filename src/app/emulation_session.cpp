@@ -476,6 +476,10 @@ void EmulationSession::set_region(core::Region region) {
     emulator_->set_region(region);
 }
 
+bool EmulationSession::needs_audio_preroll() const {
+    return audio_->buffer_size_frames() > 0 && audio_queued_samples() < audio_low_watermark_samples();
+}
+
 int EmulationSession::audio_queued_samples() const {
     return audio_ ? audio_->queued_samples() : 0;
 }
@@ -727,8 +731,7 @@ void EmulationSession::sync_input() {
 
 void EmulationSession::submit_current_frame() {
     const auto& frame = emulator_->frame_buffer();
-    video_->render(frame);
-
+    // Feed the device before a potentially blocking VSync present.
     const std::size_t count = emulator_->drain_audio(audio_staging_.data(), audio_staging_.size());
     if (count > 0) {
         const int channels = audio_settings_.stereo_mode == core::StereoMode::PseudoStereo ? 2 : 1;
@@ -742,6 +745,7 @@ void EmulationSession::submit_current_frame() {
                                         0.0f,
                                         1.0f);
     emulator_->update_audio_rate_control(smooth_audio_fill_ratio(fill_ratio));
+    video_->render(frame);
     rewind_.record(*emulator_, frame);
 }
 
