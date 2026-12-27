@@ -7,10 +7,12 @@
 #include <vector>
 
 #include "../support/fds_image.hpp"
+#include "../support/input_lag_rom.hpp"
 #include "../support/rewind_input.hpp"
 #include "../support/test_rom.hpp"
 #include "app/async_rom_loader.hpp"
 #include "app/emulation_session.hpp"
+#include "app/frame_pacer.hpp"
 #include "app/session_actions.hpp"
 #include "core/mappers/mapper_registry.hpp"
 #include "platform/audio/audio_backend.hpp"
@@ -99,7 +101,9 @@ class TestVideoBackend : public platform::VideoBackend {
         return true;
     }
 
-    void render(const core::FrameBuffer& /*frame*/) override {
+    std::uint32_t center_pixel = 0;
+    void render(const core::FrameBuffer& frame) override {
+        center_pixel = frame.pixels[120 * core::kScreenWidth + 128];
         render_calls += 1;
     }
 
@@ -707,6 +711,10 @@ TEST_CASE("Audio refill reserves a full device read at every sample rate",
                 // The GUI stops preroll at this level. A whole device read
                 // must fit without substituting silence for missing samples.
                 CHECK(reserve >= chunk);
+                device->queued_sample_count = reserve - 1;
+                CHECK(session.needs_audio_preroll());
+                device->queued_sample_count = reserve;
+                CHECK_FALSE(session.needs_audio_preroll());
                 // Leave space to refill another chunk above that reserve;
                 // backpressure must not prevent the producer from doing so.
                 device->queued_sample_count = reserve + chunk;
@@ -755,6 +763,68 @@ core::Byte read_controller(EmulationSession& session, int player) {
     return state;
 }
 } // namespace
+
+TEST_CASE("Frame deadlines follow region time and discard stalls and refill debt",
+          "[app][pacing]") {
+    using namespace std::chrono_literals;
+    const auto start = FramePacer::Clock::time_point{};
+    FramePacer pacer;
+    const auto ntsc = std::chrono::nanoseconds(core::kNtscTiming.frame_duration_ns());
+    const auto pal = std::chrono::nanoseconds(core::kPalTiming.frame_duration_ns());
+    CHECK(pacer.advance(start, core::Region::NTSC, false) == start + ntsc);
+    CHECK(pacer.advance(start + ntsc + 1ms, core::Region::NTSC, false) == start + 2 * ntsc);
+    CHECK(pacer.advance(start + 1s, core::Region::NTSC, false) == start + 1s + ntsc);
+    CHECK(pacer.advance(start + 1017ms, core::Region::PAL, false) == start + 1017ms + pal);
+    CHECK(pacer.advance(start + 1040ms, core::Region::PAL, true) == start + 1040ms);
+    CHECK(pacer.advance(start + 1045ms, core::Region::PAL, false) == start + 1045ms + pal);
+    pacer.reset();
+    CHECK(pacer.advance(start + 1050ms, core::Region::Dendy, false) == start + 1050ms + pal);
+}
+
+TEST_CASE("Run-ahead predicts only video for a game with one frame of delay", "[app][run-ahead]") {
+    core::register_builtin_mappers();
+    const auto rom = tests::input_lag_rom("delayed-pad", true);
+    auto input = std::make_unique<ActionInput>();
+    auto* pad = input.get();
+    auto audio = std::make_unique<TestAudioBackend>();
+    auto* sound = audio.get();
+    auto video = std::make_unique<TestVideoBackend>();
+    auto* output = video.get();
+    EmulationSession session(std::move(video), std::move(audio), std::move(input));
+    REQUIRE(session.open_rom(rom.string(), {}, {}, {}, {.run_ahead = true}));
+    REQUIRE(session.run_ahead_enabled());
+    auto reference = std::make_unique<core::Emulator>();
+    REQUIRE(reference->load_cartridge(rom.string()));
+    reference->power_on();
+    constexpr auto center = 120 * core::kScreenWidth + 128;
+    for (int i = 0; i < 10; ++i) {
+        const bool pressed = i >= 3 && i < 6;
+        pad->hold(0, platform::InputAction::A, pressed);
+        reference->controller().set_button_state(0, core::Button::A, pressed);
+        reference->step_frame();
+        REQUIRE(session.tick() == TickResult::FrameAdvanced);
+        REQUIRE(session.run_ahead_enabled());
+        CHECK(session.emulator().save_state() == reference->save_state());
+        CHECK(pad->poll_count == i + 1);
+        CHECK(sound->queued_batches == i + 1);
+        CHECK(output->render_calls == i + 1);
+        if (i >= 2) {
+            CHECK(session.display_frame().pixels[center] == (pressed ? 0xFFFFFEFFU : 0xFF000000U));
+            CHECK(output->center_pixel == session.display_frame().pixels[center]);
+            CHECK(session.emulator().frame_buffer().pixels[center] ==
+                  (i >= 4 && i < 7 ? 0xFFFFFEFFU : 0xFF000000U));
+        }
+    }
+    session.set_paused(true);
+    pad->hold(0, platform::InputAction::A);
+    REQUIRE(session.step_frame() == TickResult::FrameAdvanced);
+    CHECK(session.display_frame().pixels[center] == 0xFF000000U);
+    REQUIRE(session.step_frame() == TickResult::FrameAdvanced);
+    CHECK(session.display_frame().pixels[center] == 0xFFFFFEFFU);
+    REQUIRE(session.open_rom(rom.string()));
+    CHECK_FALSE(session.run_ahead_enabled());
+    std::filesystem::remove(rom);
+}
 
 TEST_CASE("Keyboard Transformer receives host key presses and releases through the session",
           "[session][mapper329]") {
