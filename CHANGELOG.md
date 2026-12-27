@@ -5,6 +5,25 @@ All notable changes to MapperBus are documented in this file.
 The format is based on Keep a Changelog, and this project adheres to Semantic
 Versioning.
 
+## [0.7.3] - 2026-12-27
+
+### Added
+
+- Add optional one-frame run-ahead for supported cartridges in SDL3 and
+  NodalKit. It defaults to off. Set `run_ahead=true` under `[frontend]` in
+  `mapperbus.conf` or use `--run-ahead` or `--no-run-ahead` for one SDL3 session.
+
+- Add a headless `probe-input-lag` tool and document how to
+  [measure input lag](docs/explanation/input-lag.md) with and without run-ahead.
+
+### Changed
+
+- Lighten the “Open ROM…” button background on the NodalKit welcome screen
+  in light mode. Dark and high-contrast themes keep their existing colors.
+
+- Pace SDL3 frames to the emulated region’s clock to reduce input delays
+  when the audio device requests large buffers.
+
 ## [0.7.2] - 2026-12-27
 
 ### Changed
@@ -509,6 +528,7 @@ Versioning.
 - Initial release with the emulator core, SDL3 frontend, CPU and GPU FSR
   upscaling, and BlipBuffer-based audio output.
 
+[0.7.3]: https://github.com/kidoz/mapperbus/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/kidoz/mapperbus/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/kidoz/mapperbus/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/kidoz/mapperbus/compare/v0.6.1...v0.7.0
