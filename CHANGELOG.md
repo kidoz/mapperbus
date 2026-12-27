@@ -9,8 +9,8 @@ Versioning.
 
 ### Changed
 
-- Require NodalKit 0.8.1 or later for the GUI and update the bundled and
-  Arch Linux builds to 0.8.1.
+- Require NodalKit 0.9.0 or later for the GUI and update the bundled and
+  Arch Linux builds to 0.9.0.
 
 - Update the bundled dependency fallbacks to SDL3 3.4.22, libarchive 3.8.12,
   zlib 1.4, and liblzma 5.8.5. liblzma 5.8.5 includes security fixes and uses
