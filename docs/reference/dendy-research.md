@@ -59,10 +59,12 @@ The selected UA6538 profile swaps red and green emphasis relative to NTSC, as
 PAL does. This follows the
 [PPU register reference](https://www.nesdev.org/wiki/PPU_registers).
 
-Emphasis uses a precomputed RGB approximation: each selected component leaves
-that channel unchanged and attenuates the other two channels by 3/4. Combined
-bits compound attenuation. Grayscale masks the palette index with `$30` before
-emphasis. Zero emphasis preserves the existing base palette.
+Emphasis uses a precomputed RGB approximation. With one or two bits set, each
+selected component leaves that channel unchanged and scales the other two by
+3/4. With all three bits set, the renderer scales every channel by 3/4 once
+to approximate [full-signal attenuation](https://www.nesdev.org/wiki/NTSC_video).
+Grayscale masks the palette index with `$30` before emphasis. Zero emphasis
+preserves the existing base palette.
 
 These RGB factors are a presentation approximation, not measured UA6538 voltages
 or a composite PAL decoder. Physical clones can differ; see the

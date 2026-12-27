@@ -16,6 +16,12 @@ Versioning.
   zlib 1.4, and liblzma 5.8.5. liblzma 5.8.5 includes security fixes and uses
   a project-maintained Meson port because WrapDB still ships 5.2.12.
 
+### Fixed
+
+- Fix colored stripes behind the status bar in Cliffhanger and other
+  sprite-only areas. Apply uniform dimming once when all three NES color
+  emphasis bits are set.
+
 ## [0.7.1] - 2026-12-13
 
 ### Changed

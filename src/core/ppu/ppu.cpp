@@ -784,7 +784,8 @@ void Ppu::render_pixel() {
             Address pal_addr = static_cast<Address>(0x3F00 + palette_index * 4 + color_index);
             bg_palette_value = read_palette(pal_addr);
         }
-    } else if (!show_bg && (reg_v_ & 0x3FFF) >= 0x3F00) {
+    } else if (!rendering_enabled() && (reg_v_ & 0x3FFF) >= 0x3F00) {
+        // Only forced blank lets the VRAM address override the backdrop.
         bg_palette_value = read_palette(reg_v_);
     }
 

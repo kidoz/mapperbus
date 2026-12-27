@@ -90,8 +90,8 @@ class Ppu {
     };
     // clang-format on
 
-    // RGB approximation of the analog tint circuitry. Each emphasis bit dims
-    // the other two components by 3/4; combined bits compound attenuation.
+    // RGB approximation of the analog tint circuitry. All three bits together
+    // attenuate the whole signal once, without a color tint.
     // Bit ordering is normalized to red/green/blue before indexing this table.
     static constexpr auto kEmphasisPalette = [] {
         std::array<std::array<std::uint32_t, 64>, 8> palettes{};
@@ -101,9 +101,13 @@ class Ppu {
                 for (unsigned channel = 0; channel < 3; ++channel) {
                     const unsigned shift = (2 - channel) * 8;
                     auto component = (kNesPalette[color] >> shift) & 0xFFU;
-                    for (unsigned bit = 0; bit < 3; ++bit) {
-                        if (bit != channel && (emphasis & (1U << bit)) != 0)
-                            component = component * 3 / 4;
+                    if (emphasis == 7U) {
+                        component = component * 3 / 4;
+                    } else {
+                        for (unsigned bit = 0; bit < 3; ++bit) {
+                            if (bit != channel && (emphasis & (1U << bit)) != 0)
+                                component = component * 3 / 4;
+                        }
                     }
                     rgb |= component << shift;
                 }

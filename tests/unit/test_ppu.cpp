@@ -608,6 +608,30 @@ TEST_CASE("Hybrid NMI asserts at line 291 dot 1 and clears at line 311 dot 1",
     CHECK(ppu.consume_nmi());
 }
 
+TEST_CASE("Palette address overrides the backdrop only during forced blank", "[ppu][palette]") {
+    Ppu ppu;
+    ppu.reset();
+    ppu.write_register(6, 0x3F);
+    ppu.write_register(6, 0x00);
+    ppu.write_register(7, 0x0F);
+    ppu.write_register(7, 0x20);
+    ppu.write_register(6, 0x3F);
+    ppu.write_register(6, 0x01);
+
+    ppu.step_dots(1);
+    CHECK(ppu.frame_buffer().pixels[0] == ppu.palette_color(0x20));
+
+    // Sprite-only rendering still advances the scroll address. Even in the
+    // clipped left column, that address must not select a backdrop color.
+    ppu.write_register(1, 0x10);
+    ppu.step_dots(340); // Let the rendering mask take effect before the next line.
+    ppu.write_register(6, 0x3F);
+    ppu.write_register(6, 0x01);
+    ppu.step_dots(1);
+    REQUIRE(ppu.loopy_v() == 0x3F01);
+    CHECK(ppu.frame_buffer().pixels[kScreenWidth] == ppu.palette_color(0x0F));
+}
+
 TEST_CASE("Rendered emphasis swaps red and green for PAL and Hybrid", "[ppu][palette][hybrid]") {
     const auto pixel = [](Region region, Byte mask, Byte color) {
         Ppu ppu;
@@ -631,7 +655,7 @@ TEST_CASE("Rendered emphasis swaps red and green for PAL and Hybrid", "[ppu][pal
         0xFFBFBEFF,
         0xFFBF8EBF,
         0xFF8FBEBF,
-        0xFF8F8E8F,
+        0xFFBFBEBF,
     };
     constexpr std::array<unsigned, 8> kPalOrder = {0, 2, 1, 3, 4, 6, 5, 7};
     for (unsigned emphasis = 0; emphasis < 8; ++emphasis) {
