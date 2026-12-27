@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-#include "../tests/support/test_rom.hpp"
+#include "../tests/support/input_lag_rom.hpp"
 #include "app/app.hpp"
 #include "core/mappers/mapper_registry.hpp"
 #include "frontends/sdl3/sdl3_video.hpp"
@@ -34,25 +34,6 @@ using namespace mapperbus;
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 constexpr std::size_t kTransitions = 160;
-
-// The test helper sends reset and every vblank NMI to $8000. Reset the stack
-// each time. The background is black when released and white while A is down.
-// clang-format off
-constexpr core::Byte kProgram[] = {
-    0x78, 0xA2, 0xFF, 0x9A,             // SEI, LDX #$FF, TXS
-    0x2C, 0x02, 0x20,                   // BIT $2002
-    0xA2, 0x01, 0x8E, 0x16, 0x40,       // LDX #1, STX $4016
-    0xCA, 0x8E, 0x16, 0x40,             // DEX, STX $4016
-    0xA9, 0x3F, 0x8D, 0x06, 0x20,       // LDA #$3F, STA $2006
-    0x8E, 0x06, 0x20,                   // STX $2006
-    0xAD, 0x16, 0x40, 0x29, 0x01,       // LDA $4016, AND #1
-    0xF0, 0x02, 0xA9, 0x3F, 0x49, 0x0F, // BEQ +2, LDA #$3F, EOR #$0F
-    0x8D, 0x07, 0x20,                   // STA $2007
-    0x8E, 0x06, 0x20, 0x8E, 0x06, 0x20, // STX $2006 twice (leave palette space)
-    0xA9, 0x80, 0x8D, 0x00, 0x20,       // LDA #$80, STA $2000
-    0xD0, 0xFE,                         // BNE to self until NMI
-};
-// clang-format on
 
 struct Audio : frontend::Sdl3Audio {
     std::array<float, 8192> silence{};
@@ -152,13 +133,15 @@ void report(const char* label, std::array<double, kTransitions> values) {
 } // namespace
 
 int main(int argc, char** argv) {
-    const std::string_view mode = argc == 4 ? argv[3] : "dummy";
-    if ((argc != 3 && argc != 4) ||
+    const std::string_view mode = argc >= 4 ? argv[3] : "dummy";
+    const bool predict = argc == 5 && std::string_view(argv[4]) == "run-ahead";
+    if ((argc != 3 && argc != 4 && !predict) ||
         (mode != "dummy" && mode != "device" && mode != "vsync" && mode != "immediate") ||
         (std::string_view(argv[1]) != "48000" && std::string_view(argv[1]) != "96000") ||
         (std::string_view(argv[2]) != "512" && std::string_view(argv[2]) != "2048")) {
-        std::fprintf(
-            stderr, "Usage: probe-input-lag 48000|96000 512|2048 [dummy|device|vsync|immediate]\n");
+        std::fprintf(stderr,
+                     "Usage: probe-input-lag 48000|96000 512|2048 [dummy|device|vsync|immediate] "
+                     "[run-ahead]\n");
         return 2;
     }
     core::register_builtin_mappers();
@@ -176,14 +159,16 @@ int main(int argc, char** argv) {
     auto& output = *video;
     auto& device = *audio;
     app::App runner(std::move(video), std::move(audio), std::move(input), settings);
-    const auto path = tests::build_ines_rom(
-        "input-lag-" + std::to_string(Clock::now().time_since_epoch().count()), 0, 1, 1, kProgram);
-    const auto result = runner.initialize(path.string());
+    const auto path = tests::input_lag_rom(
+        "input-lag-" + std::to_string(Clock::now().time_since_epoch().count()), predict);
+    const auto result = runner.initialize(path.string(), {}, {}, {.run_ahead = predict});
     std::filesystem::remove(path);
     if (!result) {
         std::fprintf(stderr, "%s\n", result.error().c_str());
         return 1;
     }
+    if (runner.session().run_ahead_enabled() != predict)
+        return 1;
     std::printf("%s %d Hz, %d device frames\n",
                 SDL_GetCurrentAudioDriver(),
                 device.actual_sample_rate(),
@@ -227,7 +212,7 @@ int main(int argc, char** argv) {
         "%d/%d audio requests short after warm-up\n", device.shortages.load(), device.reads.load());
     std::printf(
         "%zu/%zu transitions matched, %d frames\n", output.seen, kTransitions, output.frames);
-    if (output.failed || output.seen != kTransitions)
+    if (output.failed || output.seen != kTransitions || device.reads == 0)
         return 1;
     if (output.screen)
         report("Scheduled edge to present return", output.presented);
