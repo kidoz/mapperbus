@@ -52,8 +52,8 @@ void App::run(const std::function<void(EmulationSession&)>& after_tick) {
                 pacer.reset();
                 break;
             }
-            std::this_thread::sleep_until(pacer.advance(
-                start, session_.emulator().region(), session_.needs_audio_preroll()));
+            std::this_thread::sleep_until(
+                pacer.advance(start, session_.emulator().region(), session_.needs_audio_preroll()));
             break;
         case TickResult::Stopped:
             return;
