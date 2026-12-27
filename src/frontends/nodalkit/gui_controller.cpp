@@ -54,6 +54,24 @@
 namespace mapperbus::frontend {
 namespace {
 
+void style_welcome_button(const GuiHost& app) {
+    const auto selection =
+        nk::resolve_theme_selection(app.theme_selection(), app.system_preferences());
+    if (selection.high_contrast || selection.color_scheme != nk::ColorScheme::Light)
+        return;
+
+    const auto theme = nk::Theme::active();
+    const std::vector<std::string> classes{"button", "suggested", "welcome-open"};
+    theme->add_rule({.selector = {.type_name = {}, .classes = classes},
+                     .properties = {{"background", std::string("accent-soft")},
+                                    {"text-color", std::string("text-primary")}}});
+    // Hover and press still use the toolkit's solid suggested-button fills.
+    for (auto state : {nk::StateFlags::Hovered, nk::StateFlags::Pressed}) {
+        theme->add_rule({.selector = {.type_name = {}, .classes = classes, .pseudo_state = state},
+                         .properties = {{"text-color", std::string("accent-contrast")}}});
+    }
+}
+
 // localtime_r is POSIX; Windows exposes localtime_s with the arguments swapped.
 bool local_time(std::time_t value, std::tm& out) {
 #if defined(_WIN32)
@@ -1329,6 +1347,7 @@ void MapperBusGuiController::finish_startup(app::LoadedConfiguration loaded, boo
     auto theme_selection = app_.theme_selection();
     theme_selection.density = density_for_index(configuration_.frontend.ui_density_index);
     app_.set_theme_selection(theme_selection);
+    style_welcome_button(app_);
     const bool replaced_reserved_binding = configure_session();
     preview_upscaler_.reset();
     if (preview_scale_option_ == PreviewScaleOption::Xbrz2x)
@@ -1614,6 +1633,7 @@ void MapperBusGuiController::build_ui() {
 
 void MapperBusGuiController::wire_ui() {
     (void)app_.on_system_preferences_changed().connect([this](const nk::SystemPreferences&) {
+        style_welcome_button(app_);
         app_.event_loop().post([this] { refresh_settings_dialog_sections(); },
                                "mapperbus.settings-theme");
     });
@@ -1688,6 +1708,7 @@ std::shared_ptr<nk::Widget> MapperBusGuiController::build_welcome_view() {
 
     auto open_button = nk::Button::create("Open ROM…");
     open_button->add_style_class("suggested");
+    open_button->add_style_class("welcome-open");
     (void)open_button->on_clicked().connect([this] { browse_for_rom(); });
     welcome_open_button_ = open_button;
     column->append(open_button);
@@ -4541,6 +4562,7 @@ std::shared_ptr<nk::Widget> MapperBusGuiController::build_settings_page_content(
             auto selection = app_.theme_selection();
             selection.density = density_for_index(index);
             app_.set_theme_selection(selection);
+            style_welcome_button(app_);
             save_configuration_state();
             set_message("Interface density updated.");
             app_.event_loop().post([this] { refresh_settings_dialog_sections(); },
