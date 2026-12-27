@@ -25,6 +25,7 @@ class Sdl3Video : public platform::VideoBackend {
     void set_vsync(bool on) override;
 
   private:
+    friend struct LatencyProbe;
     [[nodiscard]] std::string window_title() const;
     std::string window_status_;
     SDL_Window* window_ = nullptr;

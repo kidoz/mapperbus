@@ -21,6 +21,7 @@ class Sdl3Audio : public platform::AudioBackend {
     void clear() override;
 
   private:
+    friend struct LatencyProbe;
     SDL_AudioStream* stream_ = nullptr;
     int channels_ = 1;
     int requested_rate_ = 0;

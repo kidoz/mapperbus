@@ -931,6 +931,13 @@ test_mapper_timing = executable('test-mapper-timing',
 test('mapper-timing', test_mapper_timing)
 
 if get_option('enable_sdl3')
+    # Manual timing experiment, excluded from normal builds and test runs.
+    executable('probe-input-lag',
+        '../tools/probe_input_lag.cpp',
+        dependencies : [mapperbus_app_dep, mapperbus_sdl3_dep],
+        build_by_default : false,
+    )
+
     test_fsr1 = executable('test-fsr1',
         'unit/test_fsr1.cpp',
         dependencies : [mapperbus_sdl3_dep, catch2_dep],
