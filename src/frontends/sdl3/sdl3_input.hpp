@@ -121,7 +121,14 @@ class Sdl3Input : public platform::InputBackend {
     const Sdl3InputConfig& gamepad_config(int player) const {
         return configs_.at(player);
     }
-    void set_gamepad_assignments(const platform::GamepadAssignments& assignments);
+    void set_controller_layout(core::ControllerMode mode, core::Byte attached) {
+        monitor_.set_layout(mode, attached);
+    }
+    std::string take_gamepad_message() {
+        return monitor_.take_message();
+    }
+    void set_gamepad_assignments(const platform::GamepadAssignments& assignments,
+                                 std::array<bool, platform::kInputProfileCount> fixed = {});
     bool consume_gamepad_assignment_changes() {
         bool changed = false;
         for (auto& selection : selections_)
@@ -131,7 +138,7 @@ class Sdl3Input : public platform::InputBackend {
 
   private:
     void init_gamepad_subsystem();
-    void open_configured_gamepad();
+    void open_configured_gamepad(bool force = true);
     void close_gamepad(int player);
     void handle_event(const SDL_Event& event);
     [[nodiscard]] std::uint16_t keyboard_state(const Sdl3KeyboardBindings& bindings) const;
@@ -144,6 +151,8 @@ class Sdl3Input : public platform::InputBackend {
     int player_count_ = 1;
     bool window_focused_ = true;
     bool quit_requested_ = false;
+    Sdl3GamepadMonitor monitor_;
+    std::array<bool, platform::kInputProfileCount> fixed_{};
     bool gamepad_initialized_ = false;
     std::array<Sdl3GamepadSelection, platform::kInputProfileCount> selections_;
     std::array<std::uint16_t, platform::kInputProfileCount> button_state_{};

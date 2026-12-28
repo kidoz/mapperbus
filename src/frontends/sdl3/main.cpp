@@ -496,7 +496,9 @@ int main(int argc, char* argv[]) try {
             assignments[player].gamepad_index = input_configs[player].gamepad_index;
             assignments[player].identity = {};
         }
-    sdl_input->set_gamepad_assignments(assignments);
+    sdl_input->set_controller_layout(app.session().emulator().controller_mode(),
+                                     app.session().emulator().expansion_controllers());
+    sdl_input->set_gamepad_assignments(assignments, gamepad_index_overrides);
 
     sdl_input->set_active_slot(
         mapperbus::app::selected_state_slot(mapperbus_config, app.session().game_identity()));
@@ -547,8 +549,18 @@ int main(int argc, char* argv[]) try {
             }
         }
     };
+    std::string gamepad_message;
+    Uint64 gamepad_message_until = 0;
     app.run([&](mapperbus::app::EmulationSession& session) {
-        sdl_video->set_window_status(session.rewind_status());
+        if (auto notice = sdl_input->take_gamepad_message(); !notice.empty()) {
+            gamepad_message = std::move(notice);
+            gamepad_message_until = SDL_GetTicks() + 4000;
+            mapperbus::core::logger::info("{}", gamepad_message);
+        }
+        if (SDL_GetTicks() < gamepad_message_until && session.rewind_status().empty())
+            sdl_video->set_window_status(gamepad_message);
+        else
+            sdl_video->set_window_status(session.rewind_status());
         remember_gamepads();
         if (const auto window_command = sdl_input->consume_window_command()) {
             if (window_command.kind ==

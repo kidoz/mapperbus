@@ -290,6 +290,75 @@ TEST_CASE("Gamepad serial identity and ambiguous model matching are explicit",
     CHECK_FALSE(unique_gamepad_match(saved, std::span(devices).first(1)));
 }
 
+TEST_CASE("Gamepad discovery falls back to one scan per second without SDL events",
+          "[sdl3][input][gamepad]") {
+    tests::IdentityGamepads pads;
+    Sdl3GamepadSelection selection;
+    platform::GamepadInputConfig config;
+    std::array slots{GamepadSlot{&selection, &config}};
+    Sdl3GamepadMonitor monitor;
+    monitor.update(slots, false, 100);
+    monitor.stop();
+    pads.attach(0, 0);
+    CHECK_FALSE(monitor.update(slots, false, 1099));
+    CHECK(selection.gamepad() == nullptr);
+    CHECK(monitor.update(slots, false, 1100));
+    REQUIRE(selection.gamepad() != nullptr);
+    CHECK(SDL_GetGamepadID(selection.gamepad()) == pads.ids[0]);
+}
+
+TEST_CASE("SDL gamepad hotplug reserves missing identities and reports transitions once",
+          "[sdl3][input][gamepad]") {
+    tests::IdentityGamepads pads;
+    Sdl3Input input(Sdl3TwoPlayerInputConfig{});
+    input.poll();
+    CHECK(input.take_gamepad_message().empty());
+    pads.attach(0, 0);
+    pads.press(0, true);
+    input.poll();
+    REQUIRE(input.is_button_pressed(0, core::Button::A));
+    CHECK(input.take_gamepad_message() == "Player 1 — MapperBus identity fixture connected");
+    const auto saved = input.gamepad_config(0).identity;
+    input.poll();
+    CHECK(input.take_gamepad_message().empty());
+    pads.detach(0);
+    input.poll();
+    CHECK_FALSE(input.is_button_pressed(0, core::Button::A));
+    CHECK(input.take_gamepad_message() == "Player 1 — controller disconnected");
+    pads.attach(1, 1);
+    pads.press(1, true);
+    input.poll();
+    CHECK(input.gamepad_config(0).identity == saved);
+    CHECK_FALSE(input.is_button_pressed(0, core::Button::A));
+    REQUIRE(input.is_button_pressed(1, core::Button::A));
+    CHECK(input.take_gamepad_message().starts_with("Player 2"));
+    pads.attach(0, 0);
+    pads.press(0, true);
+    input.poll();
+    CHECK(input.is_button_pressed(0, core::Button::A));
+    CHECK(input.is_button_pressed(1, core::Button::A));
+    CHECK(input.take_gamepad_message() == "Player 1 — MapperBus identity fixture reconnected");
+    SDL_Event remap{};
+    remap.type = SDL_EVENT_GAMEPAD_REMAPPED;
+    remap.gdevice.which = pads.ids[0];
+    REQUIRE(SDL_PushEvent(&remap));
+    input.poll();
+    CHECK(input.take_gamepad_message().empty());
+}
+
+TEST_CASE("SDL gamepad explicit indices reserve devices before automatic assignment",
+          "[sdl3][input][gamepad]") {
+    tests::IdentityGamepads pads;
+    Sdl3Input input(Sdl3TwoPlayerInputConfig{});
+    platform::GamepadAssignments assignments{};
+    input.set_gamepad_assignments(assignments, {false, true});
+    pads.attach(0, 0);
+    pads.press(0, true);
+    input.poll();
+    CHECK_FALSE(input.is_button_pressed(0, core::Button::A));
+    CHECK(input.is_button_pressed(1, core::Button::A));
+}
+
 TEST_CASE("Saved four-gamepad identities survive reordered startup and middle reconnect",
           "[sdl3][input][identity]") {
     tests::IdentityGamepads pads;

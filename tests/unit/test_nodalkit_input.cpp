@@ -515,6 +515,53 @@ TEST_CASE(
     CHECK(input->is_button_pressed(0, core::Button::A));
 }
 
+TEST_CASE("GUI gamepad notifications identify unassigned devices without stealing a slot",
+          "[gui][input][gamepad]") {
+    tests::IdentityGamepads pads;
+    nk::Window window({.title = "Unassigned gamepad", .width = 600, .height = 300});
+    platform::GamepadInputConfig disabled(1);
+    disabled.enabled = false;
+    NodalKitInput input(window, platform::GamepadInputConfig(0), disabled);
+    pads.attach(0, 0);
+    input.poll();
+    CHECK(input.take_gamepad_message().empty());
+    pads.attach(1, 1);
+    input.poll();
+    CHECK(input.take_gamepad_message().ends_with("connected — unassigned"));
+    CHECK(input.unassigned_gamepads(std::array{0, 1}).size() == 1);
+    CHECK(input.monitor_profiles()[0].device_id == pads.ids[0]);
+    CHECK_FALSE(input.player_input(1).gamepad_connected());
+    pads.detach(1);
+    input.poll();
+    CHECK(input.take_gamepad_message().ends_with(" disconnected"));
+    CHECK(input.unassigned_gamepads(std::array{0, 1}).empty());
+}
+
+TEST_CASE("GUI gamepad discovery runs without advancing a frame and respects capture",
+          "[gui][input][gamepad]") {
+    tests::IdentityGamepads pads;
+    nk::Window window({.title = "Gamepad hotplug", .width = 600, .height = 300});
+    NodalKitInput input(window, platform::GamepadInputConfig(0), platform::GamepadInputConfig(1));
+    input.update_gamepads();
+    input.set_assignment_capture(true);
+    pads.attach(0, 0);
+    CHECK_FALSE(input.update_gamepads());
+    CHECK(input.take_gamepad_message().empty());
+    input.set_assignment_capture(false);
+    REQUIRE(input.update_gamepads());
+    CHECK(input.monitor_profiles()[0].device_id == pads.ids[0]);
+    CHECK(input.take_gamepad_message().starts_with("Player 1"));
+    CHECK_FALSE(input.update_gamepads());
+    pads.attach(1, 0);
+    REQUIRE(input.update_gamepads());
+    CHECK(input.monitor_profiles()[1].device_id == pads.ids[1]);
+    CHECK(input.take_gamepad_message().starts_with("Player 2"));
+    pads.detach(1);
+    REQUIRE(input.update_gamepads());
+    CHECK(input.take_gamepad_message() == "Player 2 — controller disconnected");
+    CHECK(input.monitor_profiles()[0].device_id == pads.ids[0]);
+}
+
 TEST_CASE("NodalKit retains identities when four pads restart in another order",
           "[gui][input][identity]") {
     tests::IdentityGamepads pads;

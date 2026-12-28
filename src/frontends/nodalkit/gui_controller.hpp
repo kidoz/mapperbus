@@ -249,6 +249,7 @@ class MapperBusGuiController {
     nk::Window& window_;
 
     GuiAudioBackend* audio_backend_ = nullptr;
+    std::chrono::steady_clock::time_point next_gamepad_poll_{};
     NodalKitInput* input_backend_ = nullptr;
     app::MapperBusConfiguration configuration_;
     app::AsyncConfigurationLoad configuration_loader_;

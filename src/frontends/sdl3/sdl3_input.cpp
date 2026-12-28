@@ -112,13 +112,16 @@ Sdl3Input::Sdl3Input(Sdl3SixPlayerInputConfig config)
 }
 
 Sdl3Input::~Sdl3Input() {
+    monitor_.stop();
     for (int player = 0; player < player_count_; ++player)
         close_gamepad(player);
     if (gamepad_initialized_)
         SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
 }
 
-void Sdl3Input::set_gamepad_assignments(const platform::GamepadAssignments& assignments) {
+void Sdl3Input::set_gamepad_assignments(const platform::GamepadAssignments& assignments,
+                                        std::array<bool, platform::kInputProfileCount> fixed) {
+    fixed_ = fixed;
     for (int player = 0; player < platform::kInputProfileCount; ++player) {
         if (platform::gamepad_assignment(configs_[player]) == assignments[player])
             continue;
@@ -134,7 +137,7 @@ void Sdl3Input::init_gamepad_subsystem() {
     bool wanted = false;
     for (int player = 0; player < player_count_; ++player)
         wanted |= configs_[player].enabled;
-    if (wanted && SDL_InitSubSystem(SDL_INIT_GAMEPAD))
+    if (wanted && !gamepad_initialized_ && SDL_InitSubSystem(SDL_INIT_GAMEPAD))
         gamepad_initialized_ = true;
 }
 
@@ -227,15 +230,18 @@ void Sdl3Input::poll() {
         handle_event(event);
     }
 
-    open_configured_gamepad();
+    open_configured_gamepad(false);
     for (int player = 0; player < player_count_; ++player)
         button_state_[player] = gamepad_state(player) | keyboard_state(keyboard_bindings_[player]);
 }
 
-void Sdl3Input::open_configured_gamepad() {
-    if (gamepad_initialized_)
-        for (int player = 0; player < player_count_; ++player)
-            selections_[player].poll(configs_[player]);
+void Sdl3Input::open_configured_gamepad(bool force) {
+    if (!gamepad_initialized_)
+        return;
+    std::array<GamepadSlot, platform::kInputProfileCount> slots{};
+    for (int i = 0; i < player_count_; ++i)
+        slots[i] = {&selections_[i], &configs_[i], fixed_[i]};
+    monitor_.update(std::span(slots).first(player_count_), force);
 }
 
 void Sdl3Input::close_gamepad(int player) {
@@ -301,11 +307,6 @@ void Sdl3Input::handle_event(const SDL_Event& event) {
             pending_window_command_ = cmd;
             return;
         }
-    }
-
-    if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
-        open_configured_gamepad();
-        return;
     }
 }
 

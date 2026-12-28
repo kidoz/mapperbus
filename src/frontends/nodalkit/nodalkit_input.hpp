@@ -47,9 +47,12 @@ class NodalKitPlayerInput {
         return platform::has_gameplay_key(bindings_, key);
     }
 
-    void poll() {
-        poll_gamepad();
+#ifdef MAPPERBUS_HAVE_SDL3_GAMEPAD
+    GamepadSlot slot() {
+        initialize_gamepad_subsystem();
+        return {&selection_, &gamepad_config_};
     }
+#endif
 
     /// Keys the window uses for pause, reset, save, load, and fullscreen.
     /// They never count as a held game button, including after a rebind.
@@ -118,8 +121,6 @@ class NodalKitPlayerInput {
         selection_.swap(previous);
 #endif
         platform::apply_gamepad_assignment(gamepad_config_, assignment);
-        initialize_gamepad_subsystem();
-        open_configured_gamepad();
     }
 
 #ifdef MAPPERBUS_HAVE_SDL3_GAMEPAD
@@ -317,7 +318,7 @@ class NodalKitPlayerInput {
         std::span<const platform::GamepadControl> controls) {
         std::vector<platform::GamepadControl> pressed;
 #ifdef MAPPERBUS_HAVE_SDL3_GAMEPAD
-        poll_gamepad();
+        SDL_UpdateGamepads();
         if (!gamepad_config_.enabled || selection_.gamepad() == nullptr) {
             return pressed;
         }
@@ -440,16 +441,6 @@ class NodalKitPlayerInput {
         if (gamepad_initialized_) {
             SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
             gamepad_initialized_ = false;
-        }
-#endif
-    }
-
-    void poll_gamepad() {
-#ifdef MAPPERBUS_HAVE_SDL3_GAMEPAD
-        initialize_gamepad_subsystem();
-        if (gamepad_initialized_) {
-            SDL_UpdateGamepads();
-            selection_.poll(gamepad_config_);
         }
 #endif
     }
@@ -593,11 +584,57 @@ class NodalKitInput : public platform::InputBackend {
                    NodalKitPlayerInput(window, profiles[5], 5)} {}
 
     void poll() override {
+        update_gamepads();
+    }
+
+    void set_controller_layout(core::ControllerMode mode, core::Byte attached) {
+#ifdef MAPPERBUS_HAVE_SDL3_GAMEPAD
+        monitor_.set_layout(mode, attached);
+#else
+        (void)mode;
+        (void)attached;
+#endif
+    }
+
+    bool update_gamepads(bool force = false) {
+#ifdef MAPPERBUS_HAVE_SDL3_GAMEPAD
         if (assignment_capture_)
-            return;
-        for (auto& player : players_) {
-            player.poll();
+            return false;
+        std::array<GamepadSlot, platform::kInputProfileCount> slots{};
+        for (int i = 0; i < platform::kInputProfileCount; ++i)
+            slots[i] = players_[i].slot();
+        if (SDL_WasInit(SDL_INIT_GAMEPAD)) {
+            SDL_UpdateGamepads();
+            return monitor_.update(slots, force);
         }
+#else
+        (void)force;
+#endif
+        return false;
+    }
+
+    std::vector<std::string> unassigned_gamepads(std::span<const int> active) const {
+        std::vector<std::string> names;
+#ifdef MAPPERBUS_HAVE_SDL3_GAMEPAD
+        for (const auto& device : monitor_.devices()) {
+            if (std::ranges::none_of(active, [&](int player) {
+                    return players_[player].gamepad_connected() &&
+                           players_[player].gamepad_config().gamepad_index == device.index;
+                }))
+                names.push_back(device.identity.name.empty() ? "Gamepad" : device.identity.name);
+        }
+#else
+        (void)active;
+#endif
+        return names;
+    }
+
+    std::string take_gamepad_message() {
+#ifdef MAPPERBUS_HAVE_SDL3_GAMEPAD
+        return monitor_.take_message();
+#else
+        return {};
+#endif
     }
 
     bool is_button_pressed(int player, core::Button button) const override {
@@ -677,6 +714,7 @@ class NodalKitInput : public platform::InputBackend {
     void set_gamepad_assignments(const platform::GamepadAssignments& assignments) {
         for (int player = 0; player < platform::kInputProfileCount; ++player)
             players_[player].set_gamepad_assignment(assignments[player]);
+        update_gamepads(true);
     }
 
 #ifdef MAPPERBUS_HAVE_SDL3_GAMEPAD
@@ -746,6 +784,9 @@ class NodalKitInput : public platform::InputBackend {
         return config;
     }
     std::array<NodalKitPlayerInput, platform::kInputProfileCount> players_;
+#ifdef MAPPERBUS_HAVE_SDL3_GAMEPAD
+    Sdl3GamepadMonitor monitor_;
+#endif
     bool assignment_capture_ = false;
 };
 

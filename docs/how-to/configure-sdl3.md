@@ -4,6 +4,18 @@ These examples assume the SDL3 executable is built in `buildDir`. Replace the
 ROM path in each command. Options affect this process; they are not saved back
 to the configuration file.
 
+## Connect a gamepad while playing
+
+Plug in a USB controller or pair a Bluetooth controller while MapperBus is open.
+Both frontends detect SDL gamepads without restarting the game. The GUI shows a
+notification and lists connected players under **Settings → Input**. The SDL3
+frontend briefly shows the assignment in the window title and logs the change.
+
+A saved controller keeps its player slot while disconnected. A different pad
+can use a free enabled slot with a default device choice. Explicit device
+indices take priority. If identical controllers cannot be distinguished after
+reconnecting, use **Settings → Input → Assign by Button…** to restore player order.
+
 ## Select or remap a gamepad
 
 Choose the SDL gamepad index for player 1:

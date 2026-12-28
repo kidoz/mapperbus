@@ -1163,15 +1163,22 @@ MapperBusGuiController::MapperBusGuiController(
         }
         poll_state_storage();
         poll_gamepad_assignment();
-        poll_pending_rebind();
-        update_input_test_status();
-        update_input_monitor();
-
         const auto now = std::chrono::steady_clock::now();
         auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(now - last_tick_time_);
         last_tick_time_ = now;
 
         const auto snapshot = actions_->snapshot();
+        input_backend_->set_controller_layout(snapshot.controller_mode,
+                                              snapshot.expansion_controllers);
+        if ((!snapshot.has_cartridge || snapshot.paused) && now >= next_gamepad_poll_) {
+            next_gamepad_poll_ = now + std::chrono::milliseconds(16);
+            if (input_backend_->update_gamepads())
+                refresh_ui();
+        }
+        poll_pending_rebind();
+        update_input_test_status();
+        update_input_monitor();
+
         const auto target_frame_duration =
             std::chrono::nanoseconds(core::timing_for_region(snapshot.region).frame_duration_ns());
         const auto max_accumulated = target_frame_duration * 4;
@@ -1775,6 +1782,8 @@ void MapperBusGuiController::refresh_ui() {
         return;
     const bool assignments_changed = input_backend_->consume_gamepad_assignment_changes();
     const bool devices_changed = input_backend_->consume_gamepad_inventory_changes();
+    if (auto notice = input_backend_->take_gamepad_message(); !notice.empty())
+        set_message(std::move(notice));
     if (assignments_changed)
         save_configuration_state();
     if ((assignments_changed || devices_changed) && settings_page_ == SettingsPage::Input)
@@ -4317,6 +4326,19 @@ std::shared_ptr<nk::Widget> MapperBusGuiController::build_settings_page_content(
             pref_row("Input monitor", monitor, "See devices, held bindings and shared gamepads."));
         monitor->ensure_accessible().set_name("Test All Controllers");
         page->append(setup_group);
+        const auto profiles = input_backend_->monitor_profiles();
+        const auto active_players =
+            active_controller_profiles(mode, actions_->snapshot().expansion_controllers);
+        for (const int player : active_players) {
+            const auto& profile = profiles[player];
+            if (profile.connection == InputMonitorConnection::Connected)
+                page->append(SecondaryText::create(
+                    input_profile_name(player, mode) + " — " +
+                    (profile.device_name.empty() ? "Gamepad" : profile.device_name)));
+        }
+
+        for (const auto& name : input_backend_->unassigned_gamepads(active_players))
+            page->append(SecondaryText::create("Unassigned — " + name));
 
         auto bindings = Box::vertical(6.0F);
         bindings->set_horizontal_size_policy(nk::SizePolicy::Expanding);
