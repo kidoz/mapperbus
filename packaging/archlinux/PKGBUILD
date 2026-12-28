@@ -1,6 +1,6 @@
 # Maintainer: Aleksandr Pavlov <ckidoz@gmail.com>
 pkgname=mapperbus
-pkgver=0.7.3.r2.g2bdfb41
+pkgver=0.7.4
 pkgrel=1
 pkgdesc='NES emulator with SDL3, CLI, and NodalKit GUI frontends'
 arch=('x86_64')
@@ -9,8 +9,8 @@ license=('MIT')
 depends=('libarchive' 'gcc-libs' 'sdl3' 'wayland' 'libxkbcommon' 'freetype2' 'fontconfig' 'harfbuzz' 'glib2' 'vulkan-icd-loader')
 makedepends=('git' 'meson>=1.11.0' 'ninja' 'pkgconf' 'wayland-protocols' 'glslang' 'vulkan-headers')
 
-# Packaged revision: main after the v0.7.3 tag (includes controller hotplug).
-_commit=2bdfb419043cb4ff9587728fde7499c1335d4380
+# Packaged revision: the v0.7.4 tag.
+_commit=a9d65857a2369087f90b02e4b812955d5832f84c
 # Keep in sync with subprojects/nodalkit.wrap.
 _nodalkit_commit=79647ed0640447538fb7dc8269d968977df2b746
 # Keep in sync with subprojects/catch2.wrap.
@@ -19,7 +19,7 @@ _catch2_ver=3.16.1
 source=("$pkgname-$pkgver.tar.gz::$url/archive/$_commit.tar.gz"
         "nodalkit::git+https://github.com/kidoz/nodalkit.git#commit=$_nodalkit_commit"
         "Catch2-$_catch2_ver.tar.gz::https://github.com/catchorg/Catch2/archive/v$_catch2_ver.tar.gz")
-sha256sums=('e12d78a650487d542a3ac44cf28b42400fb632bf850c6e942f756ed9c431c8a1'
+sha256sums=('282d9814280ede6eacd4df5e72321534d6e47c0cd71806913869d9f14ed6b3ee'
             'SKIP'
             'd16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d')
 
