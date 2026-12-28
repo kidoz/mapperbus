@@ -5,6 +5,28 @@ All notable changes to MapperBus are documented in this file.
 The format is based on Keep a Changelog, and this project adheres to Semantic
 Versioning.
 
+## [0.7.4] - 2026-12-28
+
+### Added
+
+- Detect controllers connected while playing in SDL3 and NodalKit without
+  restarting the game. The GUI shows a notification and lists connected
+  players under **Settings → Input**; the SDL3 frontend briefly shows the
+  assignment in the window title and logs the change.
+
+- Keep a saved controller in its player slot while disconnected. A different
+  pad can use a free enabled slot with a default device choice, while explicit
+  device indices take priority. If identical controllers cannot be
+  distinguished after reconnecting, use **Settings → Input → Assign by
+  Button…** to restore player order. Unassigned devices are listed under
+  **Settings → Input**.
+
+### Fixed
+
+- Pump SDL events on the main thread during NodalKit gameplay and controller
+  assignment, so Linux udev discovers receivers that change USB identity when
+  a controller wakes up.
+
 ## [0.7.3] - 2026-12-27
 
 ### Added
@@ -528,6 +550,7 @@ Versioning.
 - Initial release with the emulator core, SDL3 frontend, CPU and GPU FSR
   upscaling, and BlipBuffer-based audio output.
 
+[0.7.4]: https://github.com/kidoz/mapperbus/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/kidoz/mapperbus/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/kidoz/mapperbus/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/kidoz/mapperbus/compare/v0.7.0...v0.7.1

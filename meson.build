@@ -1,5 +1,5 @@
 project('mapperbus', 'cpp',
-    version : '0.7.3',
+    version : '0.7.4',
     license : 'MIT',
     default_options : [
         'warning_level=3',
