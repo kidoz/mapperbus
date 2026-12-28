@@ -13,6 +13,7 @@
 #ifdef MAPPERBUS_HAVE_SDL3_GAMEPAD
 #include <SDL3/SDL.h>
 
+#include "platform/sdl3/gamepad_events.hpp"
 #include "platform/sdl3/gamepad_selection.hpp"
 #endif
 
@@ -318,7 +319,7 @@ class NodalKitPlayerInput {
         std::span<const platform::GamepadControl> controls) {
         std::vector<platform::GamepadControl> pressed;
 #ifdef MAPPERBUS_HAVE_SDL3_GAMEPAD
-        SDL_UpdateGamepads();
+        pump_gamepad_events();
         if (!gamepad_config_.enabled || selection_.gamepad() == nullptr) {
             return pressed;
         }
@@ -604,7 +605,7 @@ class NodalKitInput : public platform::InputBackend {
         for (int i = 0; i < platform::kInputProfileCount; ++i)
             slots[i] = players_[i].slot();
         if (SDL_WasInit(SDL_INIT_GAMEPAD)) {
-            SDL_UpdateGamepads();
+            pump_gamepad_events();
             return monitor_.update(slots, force);
         }
 #else

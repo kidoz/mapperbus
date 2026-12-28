@@ -7,6 +7,8 @@
 #include <utility>
 #include <vector>
 
+#include "platform/sdl3/gamepad_events.hpp"
+
 namespace mapperbus::frontend {
 
 // Captures instance IDs, never indices or model names: identical controllers
@@ -36,7 +38,7 @@ class Sdl3GamepadAssignment {
             status_ = "Gamepad support could not be initialized. Cancel and try again.";
             return;
         }
-        SDL_UpdateGamepads();
+        pump_gamepad_events();
         int count = 0;
         auto* ids = SDL_GetGamepads(&count);
         if (!ids) {

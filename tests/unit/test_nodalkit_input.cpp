@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <nk/platform/events.h>
 #include <nk/platform/window.h>
+#include <thread>
 
 #include "../support/virtual_gamepads.hpp"
 #include "app/configuration.hpp"
@@ -535,6 +536,32 @@ TEST_CASE("GUI gamepad notifications identify unassigned devices without stealin
     input.poll();
     CHECK(input.take_gamepad_message().ends_with(" disconnected"));
     CHECK(input.unassigned_gamepads(std::array{0, 1}).empty());
+}
+
+TEST_CASE("GUI pumps SDL main-thread work during gameplay and controller assignment",
+          "[gui][input][gamepad]") {
+    nk::Window window({.title = "Gamepad event pump", .width = 320, .height = 240});
+    NodalKitInput input(window, platform::GamepadInputConfig(0), platform::GamepadInputConfig(1));
+    REQUIRE(SDL_WasInit(SDL_INIT_GAMEPAD));
+    input.poll();
+    Sdl3GamepadAssignment assignment({"Player 1"});
+    const bool capture = GENERATE(false, true);
+    input.set_assignment_capture(capture);
+    // Virtual attachment alone bypasses the platform event pump. Queue work
+    // that, like Linux device discovery, needs a main-thread SDL pump.
+    static bool pumped;
+    pumped = false;
+    bool queued = false;
+    std::thread worker(
+        [&] { queued = SDL_RunOnMainThread([](void*) { pumped = true; }, nullptr, false); });
+    worker.join();
+    REQUIRE(queued);
+    REQUIRE_FALSE(pumped);
+    if (capture)
+        assignment.poll();
+    else
+        input.poll();
+    CHECK(pumped);
 }
 
 TEST_CASE("GUI gamepad discovery runs without advancing a frame and respects capture",
