@@ -1,7 +1,7 @@
 # Maintainer: Aleksandr Pavlov <ckidoz@gmail.com>
 pkgname=mapperbus
-pkgver=0.7.0.r1.g5dd2e2a
-pkgrel=5
+pkgver=0.7.3
+pkgrel=1
 pkgdesc='NES emulator with SDL3, CLI, and NodalKit GUI frontends'
 arch=('x86_64')
 url='https://github.com/kidoz/mapperbus'
@@ -9,8 +9,8 @@ license=('MIT')
 depends=('libarchive' 'gcc-libs' 'sdl3' 'wayland' 'libxkbcommon' 'freetype2' 'fontconfig' 'harfbuzz' 'glib2' 'vulkan-icd-loader')
 makedepends=('git' 'meson>=1.11.0' 'ninja' 'pkgconf' 'wayland-protocols' 'glslang' 'vulkan-headers')
 
-# Packaged revision: main after the v0.7.0 tag (includes the GUI audio pacing fix).
-_commit=5dd2e2a00d0fd5b26fd71c26b154f25ff2506989
+# Packaged revision: the v0.7.3 tag.
+_commit=0a5e4ca4e54ef4ed6812c05466a11a0b77744c03
 # Keep in sync with subprojects/nodalkit.wrap.
 _nodalkit_commit=79647ed0640447538fb7dc8269d968977df2b746
 # Keep in sync with subprojects/catch2.wrap.
@@ -19,7 +19,7 @@ _catch2_ver=3.16.1
 source=("$pkgname-$pkgver.tar.gz::$url/archive/$_commit.tar.gz"
         "nodalkit::git+https://github.com/kidoz/nodalkit.git#commit=$_nodalkit_commit"
         "Catch2-$_catch2_ver.tar.gz::https://github.com/catchorg/Catch2/archive/v$_catch2_ver.tar.gz")
-sha256sums=('05532ad135e6ea501eee61485c986b2dfb04ff859c87b863dc688b7da2d1b688'
+sha256sums=('c58fcf5514f942f999b9a0f40b5049afcfcc1d9bc26ace5ebb0b30bac67b3a39'
             'SKIP'
             'd16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d')
 
@@ -41,12 +41,15 @@ prepare() {
 
 build() {
     cd "$pkgname-$pkgver"
+    # arch-meson enables auto features; NodalKit's trading feed example needs
+    # nlohmann_json, but the examples are not built by this package.
     arch-meson build \
         -Denable_sdl3=true \
         -Denable_cli=true \
         -Denable_nodalkit_gui=true \
         -Dvulkan_shaders=enabled \
-        -Denable_tests=false
+        -Denable_tests=false \
+        -Dnodalkit:trading_feed=disabled
     # The GUI target pulls in the bundled NodalKit library. Naming the three
     # frontends avoids also building NodalKit's examples and test binaries.
     meson compile -C build mapperbus-sdl3 mapperbus-cli mapperbus-gui
