@@ -224,10 +224,10 @@ TEST_CASE("Mapper 438 selects NROM-128 mirrors and aligned NROM-256 pairs",
     auto mapper = board();
     for (Byte latch = 0U; latch < 0x40U; ++latch) {
         mapper->write_prg(static_cast<Address>(0x8000U | latch), 0xA5U);
+        CAPTURE(latch);
         for (unsigned raw = 0x8000U; raw <= 0xFFFFU; ++raw) {
             const auto addr = static_cast<Address>(raw);
             const auto physical = expected_prg(addr, latch);
-            CAPTURE(latch, addr, physical);
             REQUIRE(mapper->read_prg(addr) == cell(physical));
             REQUIRE(mapper->maps_prg(addr));
             REQUIRE(mapper->prg_read_mask(addr) == 0xFFU);

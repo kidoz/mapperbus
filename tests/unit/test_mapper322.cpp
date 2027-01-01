@@ -251,10 +251,10 @@ TEST_CASE("Mapper 322 MMC3 PRG mode applies inner masks, fixed banks and outer p
                 banks[7] = (value ^ 0xA5U) & 0x3FU;
                 set_bank(*mapper, 6U, static_cast<Byte>(value), mode);
                 set_bank(*mapper, 7U, static_cast<Byte>(value ^ 0xA5U), mode);
+                CAPTURE(raw, mode, value);
                 for (unsigned slot = 0U; slot < 4U; ++slot) {
                     for (Address offset : {0U, 1U, 0x1234U, 0x1FFFU}) {
                         const auto addr = static_cast<Address>(0x8000U + slot * 8192U + offset);
-                        CAPTURE(raw, mode, value, slot, offset);
                         REQUIRE(mapper->read_prg(addr) ==
                                 prg_cell(expected_prg_offset(outer, mode, banks, addr)));
                     }
@@ -277,6 +277,7 @@ TEST_CASE("Mapper 322 CHR banking retains MMC3 pairing and inversion in both PRG
                     banks[index] = static_cast<Byte>(value + index * 41U);
                     set_bank(*mapper, static_cast<Byte>(index), banks[index], mode);
                 }
+                CAPTURE(raw, mode, value);
                 for (Address addr : {0U,
                                      0x3FFU,
                                      0x400U,
@@ -287,7 +288,6 @@ TEST_CASE("Mapper 322 CHR banking retains MMC3 pairing and inversion in both PRG
                                      0x1800U,
                                      0x1C00U,
                                      0x1FFFU}) {
-                    CAPTURE(raw, mode, value, addr);
                     REQUIRE(mapper->read_chr(addr) ==
                             chr_cell(expected_chr_offset(outer, mode, banks, addr)));
                     mapper->write_chr(addr, static_cast<Byte>(value ^ 0xFFU));

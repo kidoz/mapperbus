@@ -234,18 +234,22 @@ TEST_CASE("Mapper 457 validates NES 2.0 ROM-only decoder geometry", "[mapper457]
 TEST_CASE("Mapper 457 decodes and gates every outer-register address",
           "[mapper457][decoding][bus][ram]") {
     auto mapper = board();
-    for (unsigned raw = 0U; raw < 0x8000U; ++raw) {
-        for (unsigned gate = 0U; gate < 256U; ++gate) {
+    // The reset state depends only on the gate. Reuse its expected bytes
+    // across addresses, still comparing every byte after each independent write.
+    for (unsigned gate = 0U; gate < 256U; ++gate) {
+        mapper->reset();
+        mapper->write_prg(0xA001U, static_cast<Byte>(gate));
+        auto expected = state(*mapper);
+        CAPTURE(gate);
+        for (unsigned raw = 0U; raw < 0x8000U; ++raw) {
             mapper->reset();
             mapper->write_prg(0xA001U, static_cast<Byte>(gate));
-            auto expected = state(*mapper);
             const auto addr = static_cast<Address>(raw);
             const auto value = static_cast<Byte>(raw * 41U + gate + 0xA5U);
             mapper->write_prg(addr, value);
             if (raw >= 0x6000U && (gate & 0x80U) != 0U) {
                 expected[kOuterOffset] = value & 0x0FU;
             }
-            CAPTURE(raw, gate, value);
             REQUIRE(state(*mapper) == expected);
             REQUIRE_FALSE(mapper->maps_prg(addr));
             REQUIRE(mapper->prg_read_mask(addr) == 0U);

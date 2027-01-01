@@ -227,10 +227,10 @@ TEST_CASE("Mapper 437 composes every outer bank with UNROM banking and local fix
         for (Byte inner = 0U; inner < 8U; ++inner) {
             select_inner(*mapper, inner);
             REQUIRE(state(*mapper)[kInnerOffset] == inner);
+            CAPTURE(outer, inner);
             for (unsigned raw = 0x8000U; raw <= 0xFFFFU; ++raw) {
                 const auto addr = static_cast<Address>(raw);
                 const auto physical = expected_prg(addr, outer, inner);
-                CAPTURE(outer, inner, addr, physical);
                 REQUIRE(mapper->read_prg(addr) == cell(physical));
                 REQUIRE(mapper->maps_prg(addr));
                 REQUIRE(mapper->prg_read_mask(addr) == 0xFFU);

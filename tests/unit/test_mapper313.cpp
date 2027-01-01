@@ -241,11 +241,11 @@ TEST_CASE("Mapper 313 maps every CHR byte in both inversions and protects ROM", 
                                                 banks[3],
                                                 banks[4],
                                                 banks[5]};
+            CAPTURE(value, inversion);
             for (unsigned addr = 0U; addr < 8192U; ++addr) {
                 const auto page = pages[(addr / 1024U) ^ (inversion == 0U ? 0U : 4U)];
                 const auto expected = chr_cell(page * 1024U + (addr & 1023U));
                 mapper->write_chr(static_cast<Address>(addr), static_cast<Byte>(~expected));
-                CAPTURE(value, inversion, addr);
                 REQUIRE(mapper->read_chr(static_cast<Address>(addr)) == expected);
                 REQUIRE(mapper->read_chr(static_cast<Address>(addr + 0x2000U)) == expected);
             }

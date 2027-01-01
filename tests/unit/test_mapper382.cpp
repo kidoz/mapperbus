@@ -244,10 +244,10 @@ TEST_CASE("Mapper 382 applies every PRG pin before wrapping to either fitted ROM
         for (const Byte outer : {0x00U, 0x07U, 0x08U, 0x0FU, 0x10U, 0x3BU, 0x3FU}) {
             for (const Byte inner : {0U, 1U, 3U, 7U}) {
                 set_latches(*mapper, outer, inner);
+                CAPTURE(prg_size, outer, inner);
                 for (unsigned raw = 0x8000U; raw <= 0xFFFFU; ++raw) {
                     const auto addr = static_cast<Address>(raw);
                     const auto physical = expected_offset(outer, inner, addr);
-                    CAPTURE(prg_size, outer, inner, addr, physical);
                     REQUIRE(mapper->read_prg(addr) == cell(physical % prg_size));
                     REQUIRE(mapper->maps_prg(addr));
                     REQUIRE(mapper->prg_read_mask(addr) == 0xFFU);

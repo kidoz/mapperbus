@@ -363,12 +363,12 @@ TEST_CASE("Mapper 432 composes every MMC3 and outer PRG mode before ROM wrapping
                     const auto r7 = static_cast<Byte>((raw ^ 0x35U) & 0x3FU);
                     bank(*mapper, 6U, static_cast<Byte>(raw), mode);
                     bank(*mapper, 7U, static_cast<Byte>(raw ^ 0x35U), mode);
+                    CAPTURE(submapper, outer_bank, mode, raw);
                     for (const auto addr : kPrgAddresses) {
                         const auto selected =
                             expected_prg_bank(addr, submapper, outer_bank, r6, r7, mode);
                         const auto physical =
                             (selected * kPrgBankSize + (addr & 0x1FFFU)) % max_prg(submapper);
-                        CAPTURE(submapper, outer_bank, mode, raw, addr, selected, physical);
                         REQUIRE(mapper->maps_prg(addr));
                         REQUIRE(mapper->prg_read_mask(addr) == 0xFFU);
                         REQUIRE(
@@ -410,12 +410,12 @@ TEST_CASE("Mapper 432 applies CHR pairing inversion outer pins and 512 KiB wirin
                         banks[index] = static_cast<Byte>(raw + index * 37U);
                         bank(*mapper, index, banks[index], mode);
                     }
+                    CAPTURE(submapper, outer_bank, mode, raw);
                     for (unsigned slot = 0U; slot < 8U; ++slot) {
                         const auto addr = static_cast<Address>(slot * kChrBankSize + 0x123U);
                         const auto physical =
                             expected_chr_offset(addr, submapper, outer_bank, banks, mode) %
                             max_chr(submapper);
-                        CAPTURE(submapper, outer_bank, mode, raw, slot, physical);
                         REQUIRE(mapper->read_chr(addr) == cell(physical, 0x35U));
                         mapper->write_chr(addr, static_cast<Byte>(physical ^ 0xFFU));
                         REQUIRE(mapper->read_chr(addr) == cell(physical, 0x35U));

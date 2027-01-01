@@ -252,8 +252,8 @@ TEST_CASE("Mapper 314 selects all CHR banks and provides bounded banked CHR RAM"
             ram_board->write_expansion(0x5002U, static_cast<Byte>(bank >> 2U));
             const unsigned page_count = ram_size / kChrBankSize;
             const unsigned last_writer = 64U - page_count + bank % page_count;
+            CAPTURE(ram_size, bank, last_writer);
             for (std::size_t addr = 0U; addr < kChrBankSize; ++addr) {
-                CAPTURE(ram_size, bank, addr);
                 REQUIRE(ram_board->read_chr(static_cast<Address>(addr)) ==
                         static_cast<Byte>(last_writer * 17U + addr * 3U + (addr >> 8U)));
             }

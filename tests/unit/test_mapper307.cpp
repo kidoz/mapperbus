@@ -209,9 +209,9 @@ TEST_CASE("Mapper 307 switchable PRG banks use four data bits and fixed pages ne
         for (unsigned value = 0U; value < 256U; ++value) {
             commit(*mapper, reg, static_cast<Byte>(value));
             const std::size_t bank_offset = (value & 15U) * 8192U;
+            CAPTURE(reg, value);
             for (unsigned offset = 0U; offset < 8192U; ++offset) {
                 const auto addr = static_cast<Address>(base + offset);
-                CAPTURE(reg, value, offset);
                 REQUIRE(mapper->read_prg(addr) == rom_byte(bank_offset + offset));
             }
             REQUIRE(mapper->read_prg(0x7123U) == rom_byte(15U * 4096U + 0x0123U));
