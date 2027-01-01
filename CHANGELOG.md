@@ -12,6 +12,12 @@ Versioning.
 - Require NodalKit 0.10.0 or later for the GUI and update the bundled and
   Arch Linux builds to 0.10.0.
 
+### Fixed
+
+- Make snapshots immediately reloadable after switching between NTSC, PAL
+  and Hybrid timing. A paused restore clears the previous picture until a
+  frame is rendered.
+
 ## [0.7.4] - 2026-12-28
 
 ### Added

@@ -63,6 +63,28 @@ struct StateFixture {
     }
 };
 
+TEST_CASE("Paused region changes always produce reloadable slots", "[state][region][transition]") {
+    constexpr auto regions = std::array{core::Region::NTSC, core::Region::PAL, core::Region::Dendy};
+    for (auto from : regions) {
+        for (auto to : regions) {
+            CAPTURE(from, to);
+            StateFixture fixture;
+            auto& session = fixture.session;
+            REQUIRE(session.open_rom(fixture.rom.string()));
+            session.set_paused(true);
+            session.set_region(from);
+            REQUIRE(session.step_frame() == TickResult::FrameAdvanced);
+            session.set_region(to);
+            const auto snapshot = session.emulator().save_state();
+            REQUIRE(session.save_state(0));
+            REQUIRE(session.step_frame() == TickResult::FrameAdvanced);
+            REQUIRE(session.load_state(0));
+            CHECK(session.paused());
+            CHECK(session.emulator().save_state() == snapshot);
+        }
+    }
+}
+
 TEST_CASE("Checked shutdown keeps a battery cartridge open when progress cannot be saved",
           "[app][storage][battery]") {
     StateFixture fixture;

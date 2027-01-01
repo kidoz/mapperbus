@@ -107,6 +107,7 @@ core::Result<void> EmulationSession::open_rom(const std::string& rom_path,
     }
 
     clear_rewind();
+    waiting_for_picture_ = false;
     prediction_ = std::move(prediction);
     suspend_live_microphone();
     emulator_->set_microphone_active(false);
@@ -134,6 +135,7 @@ void EmulationSession::adopt_rom(PreparedRom media) {
     // Outgoing persistence was checked by the worker. Retirement performs no I/O.
     emulator_->set_persistence_enabled(false);
     emulator_ = std::move(media.emulator);
+    waiting_for_picture_ = false;
     prediction_ = std::move(media.prediction);
     emulator_->set_persistence_enabled(true);
     suspend_live_microphone();
@@ -300,6 +302,7 @@ core::Result<void> EmulationSession::close_rom() {
     configure_cartridge_keyboard();
     clear_rewind();
     prediction_.reset();
+    waiting_for_picture_ = false;
     rom_loaded_ = false;
     running_ = false;
     // Resume a suspended device as well as clearing the session flag.
@@ -617,6 +620,11 @@ core::Result<void> EmulationSession::load_state_data(std::span<const core::Byte>
         return std::unexpected("Save-state is invalid or does not match the loaded ROM");
     clear_rewind();
     after_state_restore();
+    // MBST contains machine state only. Don't show pixels from the discarded
+    // timeline or step the machine just to obtain a paused preview.
+    waiting_for_picture_ = paused_;
+    if (waiting_for_picture_)
+        video_->render(display_frame());
     return {};
 }
 
@@ -650,6 +658,14 @@ void EmulationSession::clear_rewind() {
 }
 
 const core::FrameBuffer& EmulationSession::display_frame() const {
+    if (waiting_for_picture_) {
+        static constexpr auto kBlank = [] {
+            core::FrameBuffer picture;
+            picture.pixels.fill(0xFF000000U);
+            return picture;
+        }();
+        return kBlank;
+    }
     if (showing_prediction_ && !rewinding())
         return prediction_->frame_buffer();
     if (const auto* picture = rewind_.picture())
@@ -744,6 +760,7 @@ void EmulationSession::sync_input() {
 }
 
 void EmulationSession::submit_current_frame(bool predict) {
+    waiting_for_picture_ = false;
     const auto& frame = emulator_->frame_buffer();
     // Feed the device before a potentially blocking VSync present.
     const std::size_t count = emulator_->drain_audio(audio_staging_.data(), audio_staging_.size());

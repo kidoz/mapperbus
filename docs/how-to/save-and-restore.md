@@ -25,6 +25,10 @@ automatically; loading one reports an error and preserves the current machine.
 selects and remembers that slot. On keyboards that reserve function keys for
 system actions, hold Fn as well.
 
+When you load while paused, the picture goes black until you step a frame
+or resume. The snapshot restores the machine clock without advancing it.
+Stepping while paused updates the picture and discards the frame's audio.
+
 ## Background operations in the GUI
 
 The NodalKit GUI pauses the game while saving or loading and shows a progress

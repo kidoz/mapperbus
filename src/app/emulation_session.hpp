@@ -266,6 +266,7 @@ class EmulationSession {
     std::shared_ptr<core::Emulator> emulator_;
     std::unique_ptr<core::Emulator> prediction_;
     bool showing_prediction_ = false;
+    bool waiting_for_picture_ = false;
     std::unique_ptr<platform::VideoBackend> video_;
     std::unique_ptr<platform::AudioBackend> audio_;
     std::unique_ptr<platform::InputBackend> input_;

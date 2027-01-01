@@ -766,6 +766,39 @@ core::Byte read_controller(EmulationSession& session, int player) {
 }
 } // namespace
 
+TEST_CASE("Paused restore never shows the abandoned picture or advances the machine",
+          "[app][state][transition]") {
+    core::register_builtin_mappers();
+    const auto rom = tests::input_lag_rom("paused-picture", false);
+    auto input = std::make_unique<ActionInput>();
+    auto* pad = input.get();
+    EmulationSession session(std::make_unique<platform::NullVideo>(),
+                             std::make_unique<platform::NullAudio>(),
+                             std::move(input));
+    REQUIRE(session.open_rom(rom.string()));
+    constexpr auto center = 120 * core::kScreenWidth + 128;
+    for (int i = 0; i < 5; ++i)
+        REQUIRE(session.tick() == TickResult::FrameAdvanced);
+    const auto saved = session.emulator().save_state();
+    const auto cycles = session.emulator().cpu().cycles();
+    REQUIRE(session.display_frame().pixels[center] == 0xFF000000U);
+    pad->hold(0, platform::InputAction::A);
+    for (int i = 0; i < 5; ++i)
+        REQUIRE(session.tick() == TickResult::FrameAdvanced);
+    session.set_paused(true);
+    REQUIRE(session.display_frame().pixels[center] == 0xFFFFFEFFU);
+    REQUIRE_FALSE(session.load_state_data({}));
+    CHECK(session.display_frame().pixels[center] == 0xFFFFFEFFU);
+    REQUIRE(session.load_state_data(saved));
+    CHECK(session.display_frame().pixels[center] == 0xFF000000U);
+    CHECK(session.emulator().cpu().cycles() == cycles);
+    CHECK(session.paused());
+    for (int i = 0; i < 3; ++i)
+        REQUIRE(session.step_frame() == TickResult::FrameAdvanced);
+    CHECK(session.display_frame().pixels[center] == 0xFFFFFEFFU);
+    std::filesystem::remove(rom);
+}
+
 TEST_CASE("Frame deadlines follow region time and discard stalls and refill debt",
           "[app][pacing]") {
     using namespace std::chrono_literals;

@@ -1,5 +1,6 @@
 #include "core/ppu/ppu.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include "core/cartridge/cartridge.hpp"
@@ -162,9 +163,25 @@ constexpr uint8_t kPpumaskRenderDelayDots = 16;
 } // namespace
 
 void Ppu::set_region(Region region) {
-    if (timing_ != &timing_for_region(region))
-        skip_dot_ = false;
-    timing_ = &timing_for_region(region);
+    const auto& next = timing_for_region(region);
+    if (timing_ == &next)
+        return;
+
+    // Frame stops occur at vblank, which starts 50 lines later on Hybrid.
+    // Keep the dot and phase within the corresponding part of the new frame
+    // even if a paused caller saves before the next PPU clock.
+    const int line = scanline_;
+    if (line == timing_->pre_render_scanline) {
+        scanline_ = static_cast<uint16_t>(next.pre_render_scanline);
+    } else if (line >= timing_->vblank_scanline) {
+        const int offset = line - timing_->vblank_scanline;
+        scanline_ = static_cast<uint16_t>(
+            std::min(next.vblank_scanline + offset, next.pre_render_scanline - 1));
+    } else if (line >= next.vblank_scanline) {
+        scanline_ = static_cast<uint16_t>(next.vblank_scanline - 1);
+    }
+    skip_dot_ = false;
+    timing_ = &next;
 }
 
 void Ppu::reset() {

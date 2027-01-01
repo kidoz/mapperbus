@@ -510,7 +510,16 @@ TEST_CASE("State confirmations use the displayed slot number", "[gui][state]") {
     overlay->dismiss_all();
     fixture.action("emu.load-state");
     fixture.wait([&] { return overlay->current_toast() != nullptr; });
+    CHECK(overlay->current_toast()->title ==
+          "Loaded state from Slot 1. Resume or step to see the restored picture.");
+    CHECK(Access::snapshot(*fixture.gui).paused);
+    overlay->dismiss_all();
+    fixture.action("emu.pause");
+    REQUIRE_FALSE(Access::snapshot(*fixture.gui).paused);
+    fixture.action("emu.load-state");
+    fixture.wait([&] { return overlay->current_toast() != nullptr; });
     CHECK(overlay->current_toast()->title == "Loaded state from Slot 1.");
+    CHECK_FALSE(Access::snapshot(*fixture.gui).paused);
 }
 
 TEST_CASE("Settings BIOS selection applies in memory and preserves a paused game on rejection",

@@ -90,6 +90,8 @@ void MapperBusGuiController::finish_state_operation(std::string message, bool su
     if (success) {
         select_state_slot(operation.slot);
         if (!operation.save) {
+            if (operation.previously_paused)
+                message += " Resume or step to see the restored picture.";
             refresh_preview();
             refresh_settings_dialog_sections();
         }
