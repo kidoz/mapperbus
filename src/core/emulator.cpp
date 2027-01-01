@@ -7,6 +7,7 @@
 
 #include "core/binary_file.hpp"
 #include "core/logger.hpp"
+#include "core/state/snapshot_layout.hpp"
 #include "core/state/state.hpp"
 
 namespace mapperbus::core {
@@ -14,22 +15,10 @@ namespace mapperbus::core {
 namespace {
 // "MBST" — MapperBus STate. Bump kStateVersion on any layout change.
 constexpr std::array<Byte, 4> kStateMagic = {'M', 'B', 'S', 'T'};
-// v23 adds the MMC5 background CHR register set, $5105 quadrant selects and
-// the PPUDATA set selection.
-// v22 adds the MMC5 multiplier operands.
-// v21 stores the CPU JAM latch in the high bit of the interrupt byte.
-// v20 adds the DCS licensing counter; v19 added Hori mode and two host pad states.
-// v18 added Four Score mode and two 24-bit serial reports.
-// v17 added external controller attachments and serial reports.
-// v16 added digital microphone activity/phase. v15 added controller-port wiring.
-// v14 added the selected controller timing.
-// v13 added controller line/strobe
-// state and the PPU I/O latch.
-// v12 added DMC stop latches and queued reload state. v11 added the CPU/PPU
-// clock remainder. v10 added PPU frame parity and the retained dot-skip decision.
-// v9 added interrupt decisions/detectors and PPU/APU race state. v8 added DMC
-// requests/cadence; v7 the FDS watchdog; v6 audio latches; v5 drive state; v4 SHA-256.
-constexpr std::uint32_t kStateVersion = 23;
+struct SnapshotHeader {
+    Region region;
+    SnapshotLayout layout;
+};
 
 [[nodiscard]] std::string battery_path_for(const std::string& rom_path) {
     return std::filesystem::path(rom_path).replace_extension(".sav").string();
@@ -38,12 +27,10 @@ constexpr std::uint32_t kStateVersion = 23;
 /// Header fields shared by the probe in load_state and the apply in
 /// restore_state. Does not modify the machine. Logs and returns nullopt
 /// when the blob cannot be applied.
-[[nodiscard]] std::optional<Region> decode_state_header(std::span<const Byte> data,
-                                                        std::uint16_t expected_mapper,
-                                                        const Sha256Digest& expected_hash,
-                                                        bool allow_legacy = false) {
-    StateReader reader(data);
-
+[[nodiscard]] std::optional<SnapshotHeader> decode_state_header(StateReader& reader,
+                                                                std::uint16_t expected_mapper,
+                                                                const Sha256Digest& expected_hash,
+                                                                bool allow_legacy = false) {
     std::array<Byte, 4> magic{};
     reader.read_array(magic);
     if (!reader.ok() || magic != kStateMagic) {
@@ -65,7 +52,8 @@ constexpr std::uint32_t kStateVersion = 23;
         logger::warn("Save-state rejected: invalid region");
         return std::nullopt;
     }
-    if (version >= 4) {
+    const SnapshotLayout layout{.version = version};
+    if (layout.has_identity()) {
         Sha256Digest hash{};
         reader.read_array(hash);
         if (!reader.ok() || hash != expected_hash) {
@@ -73,7 +61,7 @@ constexpr std::uint32_t kStateVersion = 23;
             return std::nullopt;
         }
     }
-    return region;
+    return SnapshotHeader{.region = region, .layout = layout};
 }
 } // namespace
 
@@ -498,60 +486,52 @@ std::vector<Byte> Emulator::save_state() const {
 bool Emulator::restore_state(std::span<const Byte> data, bool allow_legacy) {
     const std::uint16_t expected =
         cartridge_ ? cartridge_->header().mapper_number : std::uint16_t{0xFFFF};
-    const auto region = decode_state_header(data, expected, content_hash(), allow_legacy);
-    if (!region) {
-        return false;
-    }
-
     StateReader reader(data);
-    std::array<Byte, 4> magic{};
-    reader.read_array(magic);
-    const auto version = reader.read<std::uint32_t>();
-    (void)reader.read<std::uint16_t>();
-    (void)reader.read<Region>();
-    if (version >= 4) {
-        Sha256Digest hash{};
-        reader.read_array(hash);
-    }
+    const auto header = decode_state_header(reader, expected, content_hash(), allow_legacy);
+    if (!header)
+        return false;
+    const auto layout = header->layout;
 
     // Header validated — region affects subsystem timing tables, so apply it
     // before deserializing the timing-dependent subsystems.
-    set_region(*region);
+    set_region(header->region);
 
-    cpu_.load_state(reader, version >= 9, version >= 21);
-    ppu_.load_state(reader, version >= 9, version >= 10, cpu_.cycles(), version >= 13);
-    apu_.load_channels(reader, version >= 8, cpu_.cycles(), version >= 9, version >= 12);
-    if (version >= 8 && apu_.cpu_cycles() != cpu_.cycles())
+    cpu_.load_state(reader, layout.has_interrupt_state(), layout.has_jam());
+    ppu_.load_state(reader,
+                    layout.has_interrupt_state(),
+                    layout.has_frame_parity(),
+                    cpu_.cycles(),
+                    layout.has_io_state());
+    apu_.load_channels(reader,
+                       layout.has_dma(),
+                       cpu_.cycles(),
+                       layout.has_interrupt_state(),
+                       layout.has_dmc_latches());
+    if (layout.has_dma() && apu_.cpu_cycles() != cpu_.cycles())
         reader.fail();
-    bus_.load_state(reader,
-                    version >= 9,
-                    version >= 11,
-                    version >= 13,
-                    version >= 14,
-                    version >= 15,
-                    version >= 16,
-                    version >= 17,
-                    version >= 18,
-                    version >= 19);
+    bus_.load_state(reader, layout);
     controller_.load_state(reader);
-    if (version < 13)
+    if (!layout.has_io_state())
         bus_.restore_legacy_controller();
     // Keep host persistence bookkeeping out of rollback. Only commit the drive
     // once the mapper and both controller records have also been accepted.
     Fds drive;
-    drive.load_state(reader, version >= 5, version >= 6, version >= 7, &fds_);
+    drive.load_state(
+        reader, layout.has_drive(), layout.has_audio_latches(), layout.has_watchdog(), &fds_);
     if (cartridge_ && reader.ok()) {
         // Versions 17 and 19 appended fixed-size reports after the mapper.
         // Each mapper owns exactly the bytes before this versioned suffix.
-        const auto suffix = Controller::kStateBytes * (version >= 19 ? 2 : version >= 17 ? 1 : 0);
+        const auto suffix = Controller::kStateBytes * (layout.has_hori()                    ? 2
+                                                       : layout.has_expansion_controllers() ? 1
+                                                                                            : 0);
         if (reader.remaining() < suffix)
             return false;
         auto record = reader.take_record(reader.remaining() - suffix);
-        cartridge_->load_state(record, version);
+        cartridge_->load_state(record, layout.version);
         if (!record.ok() || record.remaining() != 0)
             return false;
     }
-    if (version >= 17) {
+    if (layout.has_expansion_controllers()) {
         expansion_controller_.load_state(reader);
         if (expansion_controller_.strobed() != controller_.strobed())
             reader.fail();
@@ -560,7 +540,7 @@ bool Emulator::restore_state(std::span<const Byte> data, bool allow_legacy) {
         expansion_controller_.write(controller_.strobed() ? 1 : 0);
     }
 
-    if (version >= 19) {
+    if (layout.has_hori()) {
         additional_expansion_controller_.load_state(reader);
         if (additional_expansion_controller_.strobed() != controller_.strobed())
             reader.fail();
@@ -569,7 +549,7 @@ bool Emulator::restore_state(std::span<const Byte> data, bool allow_legacy) {
         additional_expansion_controller_.write(controller_.strobed() ? 1 : 0);
     }
 
-    if (version < 9)
+    if (!layout.has_interrupt_state())
         cpu_.restore_legacy_interrupts();
 
     if (!reader.ok() || reader.remaining() != 0) {
@@ -594,7 +574,8 @@ bool Emulator::load_state(std::span<const Byte> data, bool allow_legacy) {
         cartridge_ ? cartridge_->header().mapper_number : std::uint16_t{0xFFFF};
     // Reject a bad header before snapshotting. The body can still fail after
     // this probe; that path restores the snapshot taken below.
-    if (!decode_state_header(data, expected, content_hash(), allow_legacy)) {
+    StateReader probe(data);
+    if (!decode_state_header(probe, expected, content_hash(), allow_legacy)) {
         return false;
     }
 

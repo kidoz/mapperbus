@@ -487,6 +487,28 @@ TEST_CASE("Disk media identity rejects snapshots from another disk", "[state][id
     std::filesystem::remove(path);
 }
 
+TEST_CASE("Migrating an NROM snapshot preserves replay after re-saving", "[state][migration]") {
+    register_builtin_mappers();
+    const auto rom = mapperbus::tests::write_visible_nrom_test_rom("migration");
+    Emulator source;
+    REQUIRE(source.load_cartridge(rom.string()));
+    source.reset();
+    source.step_frame();
+    Emulator restored;
+    REQUIRE(restored.load_cartridge(rom.string()));
+    for (std::uint32_t version = 7; version <= 23; ++version) {
+        CAPTURE(version);
+        REQUIRE(restored.load_state(mapperbus::tests::legacy_state(source, version)));
+        const auto migrated = restored.save_state();
+        restored.step_frame();
+        const auto expected = restored.save_state();
+        REQUIRE(restored.load_state(migrated));
+        restored.step_frame();
+        CHECK(restored.save_state() == expected);
+    }
+    std::filesystem::remove(rom);
+}
+
 TEST_CASE("Version 3 states require explicit legacy import", "[state][identity]") {
     register_builtin_mappers();
     const auto rom = mapperbus::tests::write_visible_nrom_test_rom("identity-legacy");

@@ -39,21 +39,12 @@ void MemoryBus::save_state(StateWriter& writer) const {
     writer.write_array(adapter_reports_);
 }
 
-void MemoryBus::load_state(StateReader& reader,
-                           bool has_interrupt_state,
-                           bool has_clock_phase,
-                           bool has_io_state,
-                           bool has_controller_timing,
-                           bool has_controller_wiring,
-                           bool has_microphone,
-                           bool has_expansion_controllers,
-                           bool has_four_score,
-                           bool has_hori) {
+void MemoryBus::load_state(StateReader& reader, SnapshotLayout layout) {
     reader.read_array(ram_);
     reader.read(open_bus_);
     reader.read(dma_cycles_);
     reset_interrupts();
-    if (has_interrupt_state) {
+    if (layout.has_interrupt_state()) {
         const auto line = reader.read<Byte>();
         const auto pending = reader.read<Byte>();
         nmi_line_ = line == 1;
@@ -65,28 +56,30 @@ void MemoryBus::load_state(StateReader& reader,
     }
     // Older PAL snapshots used a fixed three-dot clock, so no fractional
     // phase can be recovered from their CPU cycle count. Start at phase zero.
-    ppu_clock_phase_ = has_clock_phase ? reader.read<Byte>() : Byte{0};
+    ppu_clock_phase_ = layout.has_clock_phase() ? reader.read<Byte>() : Byte{0};
     if ((region_ == Region::PAL && ppu_clock_phase_ >= kPalTiming.ppu_clock_divider) ||
         (region_ != Region::PAL && ppu_clock_phase_ != 0))
         reader.fail();
-    controller_oe_ = has_io_state ? reader.read<Byte>() : Byte{0};
-    const auto strobe = has_io_state ? reader.read<Byte>() : Byte{0};
+    controller_oe_ = layout.has_io_state() ? reader.read<Byte>() : Byte{0};
+    const auto strobe = layout.has_io_state() ? reader.read<Byte>() : Byte{0};
     controller_strobe_request_ = strobe == 1;
-    controller_timing_ =
-        has_controller_timing ? reader.read<ControllerTiming>() : ControllerTiming::NesAvFamicom;
+    controller_timing_ = layout.has_controller_timing() ? reader.read<ControllerTiming>()
+                                                        : ControllerTiming::NesAvFamicom;
     controller_wiring_ =
-        has_controller_wiring ? reader.read<ControllerWiring>() : ControllerWiring::Nes;
-    const auto microphone = has_microphone ? reader.read<Byte>() : Byte{0};
+        layout.has_controller_wiring() ? reader.read<ControllerWiring>() : ControllerWiring::Nes;
+    const auto microphone = layout.has_microphone() ? reader.read<Byte>() : Byte{0};
     microphone_active_ = microphone == 1;
-    microphone_phase_ = has_microphone ? reader.read<uint16_t>() : uint16_t{0};
-    expansion_ports_ = has_expansion_controllers ? reader.read<Byte>() : Byte{0};
+    microphone_phase_ = layout.has_microphone() ? reader.read<uint16_t>() : uint16_t{0};
+    expansion_ports_ = layout.has_expansion_controllers() ? reader.read<Byte>() : Byte{0};
     if (expansion_ports_ > 3)
         reader.fail();
-    controller_mode_ = has_four_score ? reader.read<ControllerMode>() : ControllerMode::Standard;
+    controller_mode_ =
+        layout.has_four_score() ? reader.read<ControllerMode>() : ControllerMode::Standard;
     adapter_reports_.fill(0xFFFFFF);
-    if (has_four_score)
+    if (layout.has_four_score())
         reader.read_array(adapter_reports_);
-    if (controller_mode_ > (has_hori ? ControllerMode::HoriFourPlayer : ControllerMode::FourScore))
+    if (controller_mode_ >
+        (layout.has_hori() ? ControllerMode::HoriFourPlayer : ControllerMode::FourScore))
         reader.fail();
     for (const auto report : adapter_reports_)
         if (report > 0xFFFFFF ||

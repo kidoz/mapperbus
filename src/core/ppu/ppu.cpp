@@ -41,8 +41,16 @@ void Ppu::save_state(StateWriter& writer) const {
     writer.write(reg_t_);
     writer.write(fine_x_);
     writer.write(write_latch_);
-    writer.write_array(visible_sprites_);
-    writer.write(visible_sprite_count_);
+    // Preserve the v23 byte order without serializing compiler padding.
+    static_assert(sizeof(SpriteEntry) == sizeof(std::int32_t) + 4);
+    for (const auto& sprite : visible_sprites_) {
+        writer.write(static_cast<std::int32_t>(sprite.index));
+        writer.write(sprite.y_pos);
+        writer.write(sprite.tile);
+        writer.write(sprite.attr);
+        writer.write(sprite.x_pos);
+    }
+    writer.write(static_cast<std::int32_t>(visible_sprite_count_));
     writer.write(static_cast<Byte>(suppress_vblank_));
     writer.write(static_cast<Byte>(odd_frame_));
     writer.write(static_cast<Byte>(skip_dot_));
@@ -74,8 +82,14 @@ void Ppu::load_state(StateReader& reader,
     reader.read(reg_t_);
     reader.read(fine_x_);
     reader.read(write_latch_);
-    reader.read_array(visible_sprites_);
-    reader.read(visible_sprite_count_);
+    for (auto& sprite : visible_sprites_) {
+        sprite.index = reader.read<std::int32_t>();
+        reader.read(sprite.y_pos);
+        reader.read(sprite.tile);
+        reader.read(sprite.attr);
+        reader.read(sprite.x_pos);
+    }
+    visible_sprite_count_ = reader.read<std::int32_t>();
     const auto suppress = has_interrupt_state ? reader.read<Byte>() : Byte{0};
     suppress_vblank_ = suppress == 1;
     if (suppress > 1)

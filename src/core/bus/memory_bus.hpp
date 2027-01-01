@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "core/state/snapshot_layout.hpp"
 #include "core/types.hpp"
 
 namespace mapperbus::core {
@@ -91,16 +92,7 @@ class MemoryBus {
     }
 
     void save_state(StateWriter& writer) const;
-    void load_state(StateReader& reader,
-                    bool has_interrupt_state = true,
-                    bool has_clock_phase = true,
-                    bool has_io_state = true,
-                    bool has_controller_timing = true,
-                    bool has_controller_wiring = true,
-                    bool has_microphone = true,
-                    bool has_expansion_controllers = true,
-                    bool has_four_score = true,
-                    bool has_hori = true);
+    void load_state(StateReader& reader, SnapshotLayout layout = {});
     void set_expansion_controllers(Byte ports) {
         expansion_ports_ = ports & 3U;
     }

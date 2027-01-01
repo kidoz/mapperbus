@@ -13,7 +13,7 @@ Paths are relative to the repository root.
 | `src/core/mappers/` | Mapper interface, implementations, factory registry, serialized mapper state |
 | `src/core/fds/` | FDS disk and audio subsystem |
 | `src/core/input/` | Emulated controller shift-register behavior |
-| `src/core/state/` | Binary state reader and writer |
+| `src/core/state/` | Snapshot version map, binary state reader and writer |
 | `src/core/binary_file.*` | Size-limited regular file reads and atomic file replacement |
 | `src/core/types.hpp` | Shared numeric types, frame buffers, region timings, results |
 | `src/platform/` | Video, audio, input interfaces and null backends; CPU upscalers |

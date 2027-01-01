@@ -25,14 +25,79 @@ constexpr float kDenormalThreshold = 1.0e-15f;
            pulse.timer_period <= 0x07FF && valid_envelope(pulse.envelope) &&
            pulse.sweep.period <= 0x07 && pulse.sweep.shift <= 0x07;
 }
+
+// Versions 3–23 stored these channels as native structs. Keep the two
+// alignment bytes in their original positions, accepting any old contents
+// but always writing zero. Each flag passes through StateReader's bool check.
+void visit_channels(auto field, auto& first, auto& second, auto& triangle, auto& noise, auto& dmc) {
+    auto envelope = [&](auto& value) {
+        field(value.start);
+        field(value.loop);
+        field(value.constant_volume);
+        field(value.period);
+        field(value.divider);
+        field(value.decay_level);
+    };
+    for (auto* pulse : {&first, &second}) {
+        field(pulse->duty);
+        field(pulse->sequence_pos);
+        field(pulse->timer_period);
+        field(pulse->timer);
+        field(pulse->length_counter);
+        field(pulse->enabled);
+        field(pulse->halt_length);
+        envelope(pulse->envelope);
+        field(pulse->sweep.enabled);
+        field(pulse->sweep.negate);
+        field(pulse->sweep.reload);
+        field(pulse->sweep.period);
+        field(pulse->sweep.shift);
+        field(pulse->sweep.divider);
+        field(pulse->sweep.is_pulse1);
+    }
+    Byte reserved = 0;
+    field(triangle.timer_period);
+    field(triangle.timer);
+    field(triangle.sequence_pos);
+    field(triangle.length_counter);
+    field(triangle.linear_counter);
+    field(triangle.linear_counter_reload);
+    field(triangle.linear_counter_reload_flag);
+    field(triangle.control_flag);
+    field(triangle.enabled);
+    field(reserved);
+
+    field(noise.timer_period);
+    field(noise.timer);
+    field(noise.shift_register);
+    field(noise.mode);
+    field(noise.length_counter);
+    field(noise.enabled);
+    field(noise.halt_length);
+    envelope(noise.envelope);
+
+    field(dmc.enabled);
+    field(dmc.irq_enabled);
+    field(dmc.loop_flag);
+    field(dmc.irq_pending);
+    field(dmc.timer);
+    field(dmc.timer_period);
+    field(dmc.output_level);
+    field(reserved);
+    field(dmc.sample_address);
+    field(dmc.sample_length);
+    field(dmc.current_address);
+    field(dmc.bytes_remaining);
+    field(dmc.sample_buffer);
+    field(dmc.sample_buffer_empty);
+    field(dmc.shift_register);
+    field(dmc.bits_remaining);
+}
 } // namespace
 
 void Apu::save_state(StateWriter& writer) const {
-    writer.write(pulse1_);
-    writer.write(pulse2_);
-    writer.write(triangle_);
-    writer.write(noise_);
-    writer.write(dmc_);
+    visit_channels(
+        [&](const auto& value) { writer.write(value); }, pulse1_, pulse2_, triangle_, noise_, dmc_);
     writer.write(frame_counter_cycles_);
     writer.write(frame_counter_mode_);
     writer.write(frame_irq_inhibit_);
@@ -65,34 +130,8 @@ void Apu::load_channels(StateReader& reader,
                         uint64_t legacy_cycles,
                         bool has_frame_state,
                         bool has_stop_state) {
-    for (auto* pulse : {&pulse1_, &pulse2_})
-        reader.read_record(*pulse,
-                           {offsetof(PulseChannel, enabled),
-                            offsetof(PulseChannel, halt_length),
-                            offsetof(PulseChannel, envelope.start),
-                            offsetof(PulseChannel, envelope.loop),
-                            offsetof(PulseChannel, envelope.constant_volume),
-                            offsetof(PulseChannel, sweep.enabled),
-                            offsetof(PulseChannel, sweep.negate),
-                            offsetof(PulseChannel, sweep.reload),
-                            offsetof(PulseChannel, sweep.is_pulse1)});
-    reader.read_record(triangle_,
-                       {offsetof(TriangleChannel, linear_counter_reload_flag),
-                        offsetof(TriangleChannel, control_flag),
-                        offsetof(TriangleChannel, enabled)});
-    reader.read_record(noise_,
-                       {offsetof(NoiseChannel, mode),
-                        offsetof(NoiseChannel, enabled),
-                        offsetof(NoiseChannel, halt_length),
-                        offsetof(NoiseChannel, envelope.start),
-                        offsetof(NoiseChannel, envelope.loop),
-                        offsetof(NoiseChannel, envelope.constant_volume)});
-    reader.read_record(dmc_,
-                       {offsetof(DmcChannel, enabled),
-                        offsetof(DmcChannel, irq_enabled),
-                        offsetof(DmcChannel, loop_flag),
-                        offsetof(DmcChannel, irq_pending),
-                        offsetof(DmcChannel, sample_buffer_empty)});
+    visit_channels(
+        [&](auto& value) { reader.read(value); }, pulse1_, pulse2_, triangle_, noise_, dmc_);
     // Older resets left the inactive DMC rate at zero. The free-running
     // output timer now needs the power-on rate even before the first $4010 write.
     if (!has_dma_state && dmc_.timer_period == 0) {

@@ -10,6 +10,30 @@
 
 using namespace mapperbus::core;
 
+TEST_CASE("APU snapshots normalize both reserved bytes from the legacy channel layout",
+          "[apu][state]") {
+    Apu apu;
+    StateWriter writer;
+    apu.save_state(writer);
+    auto bytes = writer.take();
+    // Two 22-byte pulses, a 12-byte triangle, a 16-byte noise record, then DMC.
+    constexpr auto triangle_padding = 44 + 11;
+    constexpr auto dmc_padding = 44 + 12 + 16 + 9;
+    REQUIRE(bytes.size() > dmc_padding);
+    REQUIRE(bytes[triangle_padding] == 0);
+    REQUIRE(bytes[dmc_padding] == 0);
+    const auto canonical = bytes;
+    bytes[triangle_padding] = 0xD5;
+    bytes[dmc_padding] = 0x6F;
+    StateReader reader(bytes);
+    apu.load_state(reader);
+    REQUIRE(reader.ok());
+    CHECK(reader.remaining() == 0);
+    StateWriter restored;
+    apu.save_state(restored);
+    CHECK(restored.data() == canonical);
+}
+
 TEST_CASE("APU snapshots validate native boolean fields before restoring channels",
           "[apu][state]") {
     Apu apu;

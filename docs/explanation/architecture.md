@@ -107,6 +107,13 @@ RAM. User configuration describes host preferences such as input mappings and
 audio settings. Keeping these separate means a UI preference does not become
 part of cartridge hardware state.
 
+[SnapshotLayout](../../src/core/state/snapshot_layout.hpp) maps the header
+version to the component fields a reader should expect. The version 23 writer
+emits the PPU sprite entries and APU channels field by field. It writes zero
+in both legacy channel padding bytes and accepts old files with any values
+there. The format still uses host byte order and some mapper records retain
+native layout.
+
 On restore, the machine reserves the controller records appended in versions
 17 and 19 and gives the mapper a reader bounded to its own bytes. Both the
 mapper and the machine must consume their entire records. This keeps the
