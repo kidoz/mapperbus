@@ -92,7 +92,7 @@ jobs:
           plutil -lint buildDir/MapperBus.app/Contents/Info.plist
 
   windows:
-    name: build / smoke test (Windows / MinGW)
+    name: build / persistence and smoke tests (Windows / MinGW)
     runs-on: windows-2025
     defaults:
       run:
@@ -115,13 +115,21 @@ jobs:
             mingw-w64-ucrt-x86_64-meson
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-sdl3
 
       - name: Configure
-        run: meson setup buildDir -Dwerror=true -Db_lto=false -Denable_tests=false -Dvulkan_shaders=disabled
+        run: meson setup buildDir -Dwerror=true -Db_lto=false -Denable_tests=true -Dvulkan_shaders=disabled
 
       - name: Build
-        run: meson compile -C buildDir
+        run: >-
+          meson compile -C buildDir mapperbus-cli mapperbus-sdl3
+          test-state-storage test-battery-save test-configuration test-rom-source
+
+      - name: Test Windows persistence and media loading
+        run: >-
+          meson test -C buildDir --no-rebuild --print-errorlogs
+          state-storage battery-save configuration 'rom-source*'
 
       - name: Smoke test both frontends
         run: |

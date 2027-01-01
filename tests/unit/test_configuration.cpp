@@ -1409,6 +1409,23 @@ TEST_CASE("Startup settings default only for absent files and preserve primary p
     CHECK(std::string(bytes->begin(), bytes->end()) == text);
 }
 
+TEST_CASE("Startup settings reject linked and dangling primary paths",
+          "[app][configuration][links]") {
+    ConfigurationFixture fixture;
+    const auto legacy = fixture.path.parent_path() / "config.ini";
+    write_startup_text(legacy, "[frontend]\naudio_volume=23\n");
+    const ConfigurationLoadRequest request{fixture.path, legacy};
+    std::error_code error;
+    std::filesystem::create_symlink(legacy, fixture.path, error);
+    if (error)
+        SKIP("Cannot create symlinks: " << error.message());
+    CHECK_FALSE(read_startup_configuration(request));
+    std::filesystem::remove(fixture.path);
+    std::filesystem::create_symlink(fixture.path.parent_path() / "missing", fixture.path);
+    CHECK_FALSE(read_startup_configuration(request));
+    std::filesystem::remove(fixture.path);
+}
+
 TEST_CASE("Startup settings reject unreadable or oversized primary files without importing legacy",
           "[app][configuration][startup]") {
     ConfigurationFixture fixture;
@@ -1416,12 +1433,6 @@ TEST_CASE("Startup settings reject unreadable or oversized primary files without
     write_startup_text(legacy, "[frontend]\naudio_volume=23\n");
     const ConfigurationLoadRequest request{fixture.path, legacy};
     std::filesystem::create_directory(fixture.path);
-    CHECK_FALSE(read_startup_configuration(request));
-    std::filesystem::remove(fixture.path);
-    std::filesystem::create_symlink(legacy, fixture.path);
-    CHECK_FALSE(read_startup_configuration(request));
-    std::filesystem::remove(fixture.path);
-    std::filesystem::create_symlink(fixture.path.parent_path() / "missing", fixture.path);
     CHECK_FALSE(read_startup_configuration(request));
     std::filesystem::remove(fixture.path);
     {

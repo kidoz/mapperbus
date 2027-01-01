@@ -1352,6 +1352,28 @@ TEST_CASE("An FDS export owns headerless bytes while emulation and edits continu
     CHECK_FALSE(core::Emulator{}.disk_export_data());
 }
 
+TEST_CASE("Disk exports preserve the source through symlinks", "[app][fds][export][links]") {
+    StateFixture fixture;
+    const auto disk = tests::make_fds_image(2);
+    auto changed = disk;
+    changed[75] = 42;
+    const auto source = fixture.root / "source.zip";
+    const auto alias = fixture.root / "source-link.fds";
+    const auto destination = fixture.root / "export.fds";
+    fixture.write(source, disk);
+    std::error_code error;
+    std::filesystem::create_symlink(source, alias, error);
+    if (error)
+        SKIP("Cannot create symlinks: " << error.message());
+    auto result = write_disk_export({alias.string(), source.string(), changed});
+    REQUIRE_FALSE(result);
+    CHECK(result.error().find("preserve the original") != std::string::npos);
+    std::filesystem::create_symlink(source, destination.string() + ".tmp");
+    REQUIRE(write_disk_export({destination.string(), source.string(), changed}));
+    CHECK(std::filesystem::is_symlink(destination.string() + ".tmp"));
+    CHECK(*core::read_binary_file_capped(source.string(), disk.size(), "source") == disk);
+}
+
 TEST_CASE("Disk export rejects source aliases and isolates pre-existing temporary files",
           "[app][fds][export]") {
     StateFixture fixture;
@@ -1360,23 +1382,21 @@ TEST_CASE("Disk export rejects source aliases and isolates pre-existing temporar
     changed[75] = 42;
     const auto source = fixture.root / "source.zip"; // Also protect containing archives.
     fixture.write(source, disk);
-    const auto symlink = fixture.root / "source-link.fds";
     const auto hardlink = fixture.root / "source-hardlink.fds";
-    std::filesystem::create_symlink(source, symlink);
     std::filesystem::create_hard_link(source, hardlink);
-    for (const auto& path :
-         {source, symlink, hardlink, source.parent_path() / "." / source.filename()}) {
+    for (const auto& path : {source, hardlink, source.parent_path() / "." / source.filename()}) {
         auto result = write_disk_export({path.string(), source.string(), changed});
         REQUIRE_FALSE(result);
         CHECK(result.error().find("preserve the original") != std::string::npos);
     }
     const auto destination = fixture.root / "export.fds";
     // The old fixed .tmp name may belong to another file or even alias the source.
-    std::filesystem::create_symlink(source, destination.string() + ".tmp");
+    fixture.write(destination.string() + ".tmp", disk);
     auto initial_export = write_disk_export({destination.string(), source.string(), changed});
     INFO((initial_export ? "success" : initial_export.error()));
     REQUIRE(initial_export);
-    CHECK(std::filesystem::is_symlink(destination.string() + ".tmp"));
+    CHECK(*core::read_binary_file_capped(destination.string() + ".tmp", disk.size(), "existing") ==
+          disk);
     REQUIRE(write_disk_export({destination.string(), source.string(), disk}));
     CHECK(*core::read_binary_file_capped(destination.string(), disk.size(), "export") == disk);
     CHECK(*core::read_binary_file_capped(source.string(), disk.size(), "source") == disk);

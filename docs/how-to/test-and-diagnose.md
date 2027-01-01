@@ -14,6 +14,10 @@ Use `--suite mapperbus` to select the project's tests when a build includes
 dependency tests. Results and failure output are written under
 `buildDir/meson-logs/`.
 
+The Windows job also runs the state storage, battery, configuration and ROM
+source suites. When link creation is unavailable, the link-specific cases
+report a skip while ordinary file replacement tests still run.
+
 ## Run a focused check
 
 List available tests, then select names:
