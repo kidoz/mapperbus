@@ -749,14 +749,15 @@ TEST_CASE("Existing read-only state folders fail writability validation",
     std::filesystem::permissions(
         directory, std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec);
     auto result = prepare_state_storage(settings, fixture.rom, fixture.session.game_identity());
-    // Privileged runners may bypass filesystem mode bits.
-    std::ofstream probe(directory / "privilege-check", std::ios::out | std::ios::noreplace);
-    if (!probe) {
-        CHECK_FALSE(result);
-    } else {
-        WARN("Read-only folder check requires an unprivileged process");
+    // Mode bits need not prevent writes on Windows or for privileged users.
+    // Test actual access independently of the exclusive creation mode under test.
+    CHECK(std::filesystem::is_empty(directory));
+    std::ofstream probe(directory / "privilege-check", std::ios::binary | std::ios::app);
+    CHECK(result.has_value() == probe.is_open());
+    if (probe.is_open()) {
+        WARN("The filesystem allowed writes to the read-only fixture");
         probe.close();
-        std::filesystem::remove(directory / "privilege-check");
+        CHECK(std::filesystem::remove(directory / "privilege-check"));
     }
     std::filesystem::permissions(directory, std::filesystem::perms::owner_all);
 }
