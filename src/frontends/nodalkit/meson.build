@@ -3,6 +3,11 @@ nodalkit_dep = dependency('nodalkit', version : '>=0.10.0', fallback : ['nodalki
 mapperbus_gui_controller_sources = files(
     'gui_audio_backend.cpp',
     'gui_controller.cpp',
+    'gui_input.cpp',
+    'gui_media.cpp',
+    'gui_presentation.cpp',
+    'gui_settings.cpp',
+
     'gui_session_close.cpp',
     'gui_state_operations.cpp',
 )

@@ -183,13 +183,18 @@ core::Result<void> EmulationSession::set_disk_write_protected(bool protected_dis
     emulator_->fds().set_write_protected(protected_disk);
     return {};
 }
-core::Result<void> EmulationSession::export_disk(const std::string& path) {
+core::Result<std::vector<core::Byte>> EmulationSession::disk_export_data() {
     if (persistence_active())
         return std::unexpected("A save is already in progress");
-    auto data = emulator_->disk_export_data();
+    return emulator_->disk_export_data();
+}
+
+core::Result<void> EmulationSession::export_disk(const std::string& path) {
+    auto data = disk_export_data();
     if (!data)
         return std::unexpected(data.error());
-    return write_disk_export({path, current_rom_path_, std::move(*data)});
+    return write_disk_export(
+        {.path = path, .source_path = current_rom_path_, .data = std::move(*data)});
 }
 
 template <class Start> core::Result<void> EmulationSession::start_persistence(Start start) {
@@ -557,9 +562,8 @@ core::Result<std::string> EmulationSession::state_load_path_for_slot(int slot) c
     if (!rom_loaded_ || slot < 0 || slot >= kSaveStateSlotCount) {
         return std::unexpected(std::string("Load a ROM and choose a slot between 1 and 10"));
     }
-    const auto legacy = current_rom_member_.empty() && !emulator_->is_fds()
-                            ? legacy_state_path(current_rom_path_, slot)
-                            : std::filesystem::path{};
+    const auto legacy = allows_legacy_state() ? legacy_state_path(current_rom_path_, slot)
+                                              : std::filesystem::path{};
     auto resolved = resolve_state_load_path(state_path_for_slot(slot), legacy);
     if (!resolved)
         return std::unexpected(resolved.error());

@@ -65,8 +65,8 @@ void MapperBusGuiController::begin_state_operation(int slot, bool save) {
         started = session_->start_state_save(state_io_, pending_state_operation_->path);
     } else {
         app::StateLoadRequest request{
-            pending_state_operation_->path, {}, session_->emulator().state_size_limit()};
-        if (session_->current_rom_member().empty() && !session_->emulator().is_fds())
+            pending_state_operation_->path, {}, session_->state_size_limit()};
+        if (session_->allows_legacy_state())
             request.legacy = app::legacy_state_path(session_->current_rom_path(), slot);
         started = state_io_.load(std::move(request));
     }

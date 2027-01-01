@@ -26,6 +26,11 @@ Paths are relative to the repository root.
 | `src/frontends/sdl3/main.cpp` | SDL3 composition root and command-line parsing |
 | `src/frontends/sdl3/` | SDL3 backends, GPU upscalers, embedded and compiled shaders |
 | `src/frontends/nodalkit/` | NodalKit GUI entry point, controller, widgets, audio/input adapters |
+| `src/frontends/nodalkit/gui_media.cpp` | ROM loading, BIOS selection, disk controls and export |
+| `src/frontends/nodalkit/gui_settings.cpp` | Preferences pages, settings transactions and save completion |
+| `src/frontends/nodalkit/gui_input.cpp` | Controller changes, assignment and rebinding |
+| `src/frontends/nodalkit/gui_presentation.*` | Shared preference rows, labels and display conversions |
+| `src/frontends/nodalkit/gui_session_close.cpp` | Checked Close and Quit flow |
 | `src/frontends/nodalkit/gui_state_operations.cpp` | Save and load dialogs, completion and cancellation |
 | `src/frontends/cli/` | Headless CLI entry point |
 | `tests/unit/` | Catch2 tests for subsystems and application behavior |

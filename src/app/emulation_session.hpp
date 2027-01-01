@@ -56,6 +56,13 @@ class EmulationSession {
     /// Adopt media prepared off-thread after the paused outgoing machine has been saved.
     void adopt_rom(PreparedRom media);
     core::Result<void> close_rom();
+    [[nodiscard]] core::Result<std::vector<core::Byte>> disk_export_data();
+    [[nodiscard]] bool allows_legacy_state() const {
+        return current_rom_member_.empty() && !emulator_->is_fds();
+    }
+    [[nodiscard]] std::size_t state_size_limit() const {
+        return emulator_->state_size_limit();
+    }
     [[nodiscard]] core::Result<void> flush_disk_changes();
     /// GUI opts in; synchronous consumers retain their existing save semantics.
     void enable_background_disk_saves() {
