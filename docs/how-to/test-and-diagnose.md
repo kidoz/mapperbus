@@ -14,6 +14,11 @@ Use `--suite mapperbus` to select the project's tests when a build includes
 dependency tests. Results and failure output are written under
 `buildDir/meson-logs/`.
 
+To see individual Catch2 skips, run `python3 tools/ci_report.py coverage buildDir`
+before the next Meson test invocation replaces the log. Some diagnostic targets
+need optional local assets and can finish with every case skipped. CI includes
+the per-target counts in its job summary.
+
 The Windows job also runs the state storage, battery, configuration and ROM
 source suites. When link creation is unavailable, the link-specific cases
 report a skip while ordinary file replacement tests still run.

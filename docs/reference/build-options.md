@@ -41,6 +41,10 @@ See [SDL3 build definitions](../../src/frontends/sdl3/meson.build),
 [GUI build definitions](../../src/frontends/nodalkit/meson.build), and
 [test definitions](../../tests/meson.build).
 
+Run `python3 tools/ci_report.py inventory buildDir` to distinguish installed
+dependencies, selected subprojects and fallback pins. The macOS inventory
+also lists bundled libraries after the app target has run.
+
 ## Targets and executable paths
 
 Paths are relative to a build directory such as `buildDir`.

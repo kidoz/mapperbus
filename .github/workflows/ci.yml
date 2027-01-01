@@ -84,12 +84,19 @@ jobs:
       - name: Test
         run: meson test -C buildDir --print-errorlogs --suite=mapperbus
 
+      - name: Report skipped test cases
+        if: always() && hashFiles('buildDir/meson-logs/testlog.json') != ''
+        run: python3 tools/ci_report.py coverage buildDir
+
       - name: Build and verify macOS app bundle
         if: runner.os == 'macOS'
         run: |
           meson compile -C buildDir mapperbus-macos-app
           test -x buildDir/MapperBus.app/Contents/MacOS/mapperbus
           plutil -lint buildDir/MapperBus.app/Contents/Info.plist
+
+      - name: Record dependency inventory
+        run: python3 tools/ci_report.py inventory buildDir
 
   windows:
     name: build / persistence and smoke tests (Windows / MinGW)
@@ -130,6 +137,13 @@ jobs:
         run: >-
           meson test -C buildDir --no-rebuild --print-errorlogs
           state-storage battery-save configuration 'rom-source*'
+
+      - name: Report skipped test cases
+        if: always() && hashFiles('buildDir/meson-logs/testlog.json') != ''
+        run: python3 tools/ci_report.py coverage buildDir
+
+      - name: Record dependency inventory
+        run: python3 tools/ci_report.py inventory buildDir
 
       - name: Smoke test both frontends
         run: |
@@ -229,3 +243,7 @@ jobs:
           ASAN_SYMBOLIZER_PATH: /usr/bin/llvm-symbolizer-19
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: meson test -C buildDir-sanitize --print-errorlogs --suite=mapperbus
+
+      - name: Report skipped test cases
+        if: always() && hashFiles('buildDir-sanitize/meson-logs/testlog.json') != ''
+        run: python3 tools/ci_report.py coverage buildDir-sanitize
