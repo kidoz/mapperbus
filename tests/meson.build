@@ -861,39 +861,47 @@ test_xbrz = executable('test-xbrz',
 test('xbrz', test_xbrz)
 
 if get_option('enable_nodalkit_gui')
+    gui_test_dep = nodalkit_dep
+    if host_machine.system() == 'linux'
+        gui_test_dep = declare_dependency(
+            dependencies : [nodalkit_dep, dependency('fontconfig')],
+            sources : files('support/fontconfig_cleanup.cpp'),
+        )
+    endif
+
     # Compile the production controller without host audio/gamepad adapters.
     # GuiHost supplies a software window/event loop and controlled file pickers.
     test_gui_bios = executable('test-gui-bios',
         'integration/test_gui_bios.cpp',
         mapperbus_gui_controller_sources,
-        dependencies : [mapperbus_app_dep, nodalkit_dep, mapperbus_upscalers_dep, catch2_dep],
+        dependencies : [mapperbus_app_dep, gui_test_dep, mapperbus_upscalers_dep, catch2_dep],
         cpp_args : ['-DMAPPERBUS_VERSION="' + meson.project_version() + '"'],
     )
     test('gui-bios', test_gui_bios, timeout : 60)
 
     test_gui_rom_recovery = executable('test-gui-rom-recovery',
         'integration/test_gui_rom_recovery.cpp',
-        dependencies : [mapperbus_app_dep, nodalkit_dep, catch2_dep],
+        dependencies : [mapperbus_app_dep, gui_test_dep, catch2_dep],
     )
     test('gui-rom-recovery', test_gui_rom_recovery)
 
     test_gui_close = executable('test-gui-close',
         'integration/test_gui_close.cpp',
-        dependencies : [mapperbus_app_dep, nodalkit_dep, catch2_dep],
+        dependencies : [mapperbus_app_dep, gui_test_dep, catch2_dep],
     )
     test('gui-close', test_gui_close)
 
     test_input_binding_table = executable('test-input-binding-table',
         'unit/test_input_binding_table.cpp',
         include_directories : mapperbus_inc,
-        dependencies : [nodalkit_dep, catch2_dep],
+        dependencies : [gui_test_dep, catch2_dep],
     )
     test('input-binding-table', test_input_binding_table)
 
     if sdl3_dep.found()
         test_nodalkit_input = executable('test-nodalkit-input',
             'unit/test_nodalkit_input.cpp',
-            dependencies : [mapperbus_app_dep, nodalkit_dep, sdl3_dep, catch2_dep],
+            dependencies : [mapperbus_app_dep, gui_test_dep, sdl3_dep, catch2_dep],
             cpp_args : ['-DMAPPERBUS_HAVE_SDL3_GAMEPAD'],
         )
         test('nodalkit-input', test_nodalkit_input)
