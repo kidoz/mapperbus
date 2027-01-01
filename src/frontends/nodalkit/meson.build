@@ -1,4 +1,4 @@
-nodalkit_dep = dependency('nodalkit', version : '>=0.9.0', fallback : ['nodalkit', 'nk_dep'])
+nodalkit_dep = dependency('nodalkit', version : '>=0.10.0', fallback : ['nodalkit', 'nk_dep'])
 
 mapperbus_gui_controller_sources = files(
     'gui_audio_backend.cpp',

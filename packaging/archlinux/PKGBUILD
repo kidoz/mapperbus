@@ -1,7 +1,7 @@
 # Maintainer: Aleksandr Pavlov <ckidoz@gmail.com>
 pkgname=mapperbus
 pkgver=0.7.4
-pkgrel=1
+pkgrel=2
 pkgdesc='NES emulator with SDL3, CLI, and NodalKit GUI frontends'
 arch=('x86_64')
 url='https://github.com/kidoz/mapperbus'
@@ -12,7 +12,7 @@ makedepends=('git' 'meson>=1.11.0' 'ninja' 'pkgconf' 'wayland-protocols' 'glslan
 # Packaged revision: the v0.7.4 tag.
 _commit=a9d65857a2369087f90b02e4b812955d5832f84c
 # Keep in sync with subprojects/nodalkit.wrap.
-_nodalkit_commit=79647ed0640447538fb7dc8269d968977df2b746
+_nodalkit_commit=d41fd9866d5280b8be6419ee3cfbfb4935f692ca
 # Keep in sync with subprojects/catch2.wrap.
 _catch2_ver=3.16.1
 
