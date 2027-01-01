@@ -558,8 +558,7 @@ void MapperBusGuiController::finish_rom_open(const std::string& rom_path,
         touch_recent_rom(configuration_, rom_path, session_->current_rom_member());
     save_configuration_state();
     detected_region_ = actions_->snapshot().region;
-    app::apply_controller_hardware(
-        session_->emulator(),
+    session_->apply_controller_hardware(
         app::controller_hardware_for_game(configuration_, session_->game_identity()));
     apply_region_preference();
     refresh_settings_dialog_sections();

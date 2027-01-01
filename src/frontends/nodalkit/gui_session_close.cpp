@@ -235,8 +235,7 @@ void MapperBusGuiController::finish_close_rom() {
     close_ready_ = false;
     close_captured_ = false;
     input_backend_->set_gamepad_assignments(app::gamepad_assignments_for_game(configuration_, {}));
-    app::apply_controller_hardware(session_->emulator(),
-                                   app::controller_hardware(configuration_.input));
+    session_->apply_controller_hardware(app::controller_hardware(configuration_.input));
     detected_region_.reset();
     frame_accumulator_ = std::chrono::nanoseconds{0};
     clear_preview();

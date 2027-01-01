@@ -332,7 +332,7 @@ void MapperBusGuiController::save_controller_hardware_change(
     std::string success_message) {
     begin_configuration_change(
         std::move(proposed),
-        [this, settings] { app::apply_controller_hardware(session_->emulator(), settings); },
+        [this, settings] { session_->apply_controller_hardware(settings); },
         std::move(success_message));
 }
 
@@ -348,7 +348,7 @@ void MapperBusGuiController::change_controller_hardware(
         app::set_controller_hardware(proposed.input, saved);
     // A state may have restored different hardware. Only the edited field changes
     // in the running machine; unrelated saved preferences remain intact too.
-    auto active = app::controller_hardware(session_->emulator());
+    auto active = session_->active_controller_hardware();
     change.apply_to(active);
     save_controller_hardware_change(std::move(proposed), active);
 }
@@ -359,7 +359,7 @@ void MapperBusGuiController::remember_game_controller_hardware(bool remember) {
         return;
     update_configuration_from_state();
     auto proposed = configuration_;
-    auto settings = app::controller_hardware(session_->emulator());
+    auto settings = session_->active_controller_hardware();
     if (remember)
         app::remember_controller_hardware(proposed, identity, settings);
     else {

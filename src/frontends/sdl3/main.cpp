@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 #include "app/app.hpp"
 #include "app/configuration.hpp"
@@ -484,10 +485,8 @@ int main(int argc, char* argv[]) try {
 
     if (cartridge_options.run_ahead && !app.session().run_ahead_enabled())
         mapperbus::core::logger::warn("Run-ahead unavailable for this cartridge");
-    mapperbus::app::apply_controller_hardware(
-        app.session().emulator(),
-        mapperbus::app::controller_hardware_for_game(
-            mapperbus_config, app.session().game_identity(), controller_overrides));
+    app.session().apply_controller_hardware(mapperbus::app::controller_hardware_for_game(
+        mapperbus_config, app.session().game_identity(), controller_overrides));
 
     auto assignments = mapperbus::app::gamepad_assignments_for_game(mapperbus_config,
                                                                     app.session().game_identity());
@@ -496,8 +495,8 @@ int main(int argc, char* argv[]) try {
             assignments[player].gamepad_index = input_configs[player].gamepad_index;
             assignments[player].identity = {};
         }
-    sdl_input->set_controller_layout(app.session().emulator().controller_mode(),
-                                     app.session().emulator().expansion_controllers());
+    const auto hardware = app.session().active_controller_hardware();
+    sdl_input->set_controller_layout(hardware.mode, hardware.expansion_controllers);
     sdl_input->set_gamepad_assignments(assignments, gamepad_index_overrides);
 
     sdl_input->set_active_slot(
@@ -579,7 +578,7 @@ int main(int argc, char* argv[]) try {
             using Command = mapperbus::frontend::Sdl3SessionCommandKind;
             if (kind == Command::NextDiskSide || kind == Command::EjectDisk ||
                 kind == Command::ToggleDiskProtection) {
-                const auto& drive = session.emulator().fds();
+                const auto& drive = std::as_const(session).emulator().fds();
                 mapperbus::core::Result<void> changed;
                 if (kind == Command::NextDiskSide)
                     changed = session.insert_disk_side((drive.current_side() + 1) %

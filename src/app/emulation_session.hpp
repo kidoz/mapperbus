@@ -23,6 +23,7 @@
 
 namespace mapperbus::app {
 
+struct ControllerHardwareSettings;
 struct PreparedRom;
 class AsyncStateIO;
 class AsyncRomLoader;
@@ -57,6 +58,7 @@ class EmulationSession {
     void adopt_rom(PreparedRom media);
     core::Result<void> close_rom();
     [[nodiscard]] core::Result<std::vector<core::Byte>> disk_export_data();
+    [[nodiscard]] ControllerHardwareSettings active_controller_hardware() const;
     [[nodiscard]] bool allows_legacy_state() const {
         return current_rom_member_.empty() && !emulator_->is_fds();
     }
@@ -111,6 +113,7 @@ class EmulationSession {
     void request_stop();
     void set_paused(bool paused);
     void set_region(core::Region region);
+    void apply_controller_hardware(const ControllerHardwareSettings& settings);
     void set_controller_timing(core::ControllerTiming timing) {
         if (persistence_active())
             return;

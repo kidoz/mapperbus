@@ -19,6 +19,8 @@ Versioning.
   frame is rendered.
 - Match the SDL playback stream to the negotiated sample rate. Frame steps
   discard audio while paused, and changing audio settings preserves pause.
+- Retire incompatible rewind history when a controller change commits.
+  Failed and unchanged preferences keep the existing history.
 
 ## [0.7.4] - 2026-12-28
 

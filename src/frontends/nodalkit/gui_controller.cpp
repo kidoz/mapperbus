@@ -676,10 +676,7 @@ bool MapperBusGuiController::configure_session() {
     session_->set_turbo_period(configuration_.input.turbo_period_frames);
     session_->set_state_storage(configuration_.save_states);
     session_->set_fds_bios_path(configuration_.fds_bios_path);
-    session_->set_controller_timing(configuration_.input.controller_timing);
-    session_->set_controller_wiring(configuration_.input.controller_wiring);
-    session_->set_expansion_controllers(configuration_.input.expansion_controllers);
-    session_->set_controller_mode(configuration_.input.controller_mode);
+    session_->apply_controller_hardware(app::controller_hardware(configuration_.input));
 #if defined(MAPPERBUS_HAVE_SDL3_AUDIO)
     session_->set_microphone_backend(std::make_unique<Sdl3Microphone>());
 #endif

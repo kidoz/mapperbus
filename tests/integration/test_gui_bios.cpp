@@ -32,6 +32,13 @@ struct MapperBusGuiTestAccess {
     static bool ready(MapperBusGuiController& gui) {
         return gui.startup_ready_;
     }
+    static void change_mode(MapperBusGuiController& gui, core::ControllerMode mode) {
+        gui.change_controller_hardware({.mode = mode});
+    }
+    static auto resume_with_rewind(MapperBusGuiController& gui) {
+        gui.session_->set_paused(false);
+        return gui.session_->tick();
+    }
     static auto snapshot(MapperBusGuiController& gui) {
         return gui.actions_->snapshot();
     }
@@ -426,6 +433,42 @@ struct Fixture {
         return path;
     }
 };
+
+TEST_CASE("Only committed controller changes retire incompatible rewind history",
+          "[gui][rewind][transition]") {
+    Fixture fixture(SettingsMode::Saved);
+    auto& gui = *fixture.gui;
+    fixture.window.dispatch_window_event({.type = nk::WindowEvent::Type::FocusIn});
+    auto expected = core::ControllerMode::Standard;
+    SECTION("changed") {
+        expected = core::ControllerMode::FourScore;
+        Access::change_mode(gui, expected);
+    }
+    SECTION("unchanged") {
+        Access::change_mode(gui, expected);
+    }
+    SECTION("discarded") {
+        fixture.work->plan_save(fixture.original_bios, {}, true);
+        Access::change_mode(gui, core::ControllerMode::FourScore);
+        fixture.wait([&] {
+            auto dialog = Access::change(gui);
+            return dialog && contains(*dialog, "Injected settings save failure");
+        });
+        click(*Access::change(gui), "Keep Current Settings");
+        fixture.drain();
+    }
+    fixture.settle_saves();
+    REQUIRE(Access::snapshot(gui).controller_mode == expected);
+    fixture.window.dispatch_key_event(
+        {.type = nk::KeyEvent::Type::Press, .key = nk::KeyCode::Backspace});
+    auto tick = Access::resume_with_rewind(gui);
+    CHECK(tick == (expected == core::ControllerMode::Standard ? app::TickResult::RewindPreview
+                                                              : app::TickResult::FrameAdvanced));
+    fixture.window.dispatch_key_event(
+        {.type = nk::KeyEvent::Type::Release, .key = nk::KeyCode::Backspace});
+    fixture.wait([&] { return !Access::rewinding(gui); });
+    CHECK(Access::snapshot(gui).controller_mode == expected);
+}
 
 TEST_CASE("Video settings select and persist Hybrid while keeping the game paused",
           "[gui][hybrid][saved-settings]") {

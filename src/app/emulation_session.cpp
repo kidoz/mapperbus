@@ -6,6 +6,7 @@
 #include "app/async_disk_export.hpp"
 #include "app/async_rom_loader.hpp"
 #include "app/async_state_io.hpp"
+#include "app/configuration.hpp"
 #include "app/rom_source.hpp"
 #include "core/binary_file.hpp"
 #include "core/input/vs_cabinet.hpp"
@@ -475,6 +476,20 @@ void EmulationSession::configure_live_microphone(LiveMicrophoneSettings settings
         settings.volume_percent != previous.volume_percent)
         clear_microphone_playback();
     live_microphone_.configure(std::move(settings));
+}
+
+ControllerHardwareSettings EmulationSession::active_controller_hardware() const {
+    return controller_hardware(*emulator_);
+}
+
+void EmulationSession::apply_controller_hardware(const ControllerHardwareSettings& settings) {
+    if (persistence_active() || active_controller_hardware() == settings)
+        return;
+    set_controller_timing(settings.timing);
+    if (emulator_->controller_wiring() != settings.wiring)
+        set_controller_wiring(settings.wiring);
+    set_expansion_controllers(settings.expansion_controllers);
+    set_controller_mode(settings.mode);
 }
 
 void EmulationSession::set_region(core::Region region) {
