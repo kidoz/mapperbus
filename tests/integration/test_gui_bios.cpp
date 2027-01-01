@@ -855,6 +855,35 @@ TEST_CASE("Saved BIOS recovery retries its exact member only after a successful 
     }
 }
 
+TEST_CASE("Close keeps a saved game paused until the last settings write succeeds",
+          "[gui][session][close]") {
+    Fixture fixture(SettingsMode::Saved);
+    auto& gui = *fixture.gui;
+    const auto cycles = Access::cycles(gui);
+    fixture.work->plan_save(fixture.original_bios, {}, true);
+    fixture.action("file.close");
+    fixture.wait([&] {
+        auto dialog = Access::closing(gui);
+        return dialog && contains(*dialog, "Injected settings save failure");
+    });
+    REQUIRE(Access::snapshot(gui).has_cartridge);
+    CHECK(Access::snapshot(gui).paused);
+    CHECK(Access::cycles(gui) == cycles);
+    SECTION("Retry finishes closing") {
+        click(*Access::closing(gui), "Retry");
+        fixture.wait([&] { return !Access::snapshot(gui).has_cartridge; });
+        CHECK(fixture.window.is_visible());
+    }
+    SECTION("Keep Open releases the session") {
+        click(*Access::closing(gui), "Keep Open");
+        fixture.wait([&] { return !Access::closing(gui); });
+        CHECK(Access::snapshot(gui).paused);
+        fixture.action("emu.pause");
+        CHECK_FALSE(Access::snapshot(gui).paused);
+        fixture.wait([&] { return Access::cycles(gui) > cycles; });
+    }
+}
+
 TEST_CASE("Quit drains a pending BIOS settings save and does not launch a retired recovery",
           "[gui][fds][bios][saved-settings][quit]") {
     for (bool recovery : {false, true}) {

@@ -3,6 +3,7 @@
 #include <array>
 #include <deque>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -79,9 +80,22 @@ class EmulationSession {
     /// before calling finish_background_persistence on the session thread.
     [[nodiscard]] core::Result<void> start_state_save(AsyncStateIO& io, std::string path);
     [[nodiscard]] core::Result<void> start_rom_save(AsyncRomLoader& loader);
-    [[nodiscard]] core::Result<void> start_close_save(BackgroundTask<void>& task);
+    /// A successful close save freezes the game until settings have drained.
+    /// The caller can then commit the close or keep the saved game open.
+    [[nodiscard]] core::Result<void> start_close_save();
+    [[nodiscard]] bool closing() const {
+        return close_task_.busy();
+    }
+    [[nodiscard]] std::optional<core::Result<void>> poll_close_save();
+    [[nodiscard]] bool ready_to_close() const {
+        return close_saved_;
+    }
+    void keep_open() {
+        close_saved_ = false;
+    }
+    [[nodiscard]] core::Result<void> commit_close();
     [[nodiscard]] bool persistence_active() const {
-        return disk_saver_.handed_off();
+        return disk_saver_.handed_off() || close_saved_;
     }
     void finish_background_persistence(const core::Result<void>& result);
     [[nodiscard]] const std::string& disk_save_error() const {
@@ -285,6 +299,8 @@ class EmulationSession {
     std::string fds_bios_path_;
     std::string disk_save_error_;
     AsyncDiskSave disk_saver_;
+    BackgroundTask<void> close_task_;
+    bool close_saved_ = false;
     bool background_disk_saves_ = false;
     int disk_save_frames_ = 0;
     StateStorageSettings state_storage_;

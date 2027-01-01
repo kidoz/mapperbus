@@ -10,7 +10,9 @@
 namespace mapperbus::frontend {
 
 bool MapperBusGuiController::machine_worker_active() const {
-    return session_ && session_->persistence_active();
+    // While settings drain the saved machine is frozen, but its worker
+    // has finished and the UI can safely read the final configuration.
+    return session_ && session_->persistence_active() && !session_->ready_to_close();
 }
 
 void MapperBusGuiController::begin_state_operation(int slot, bool save) {

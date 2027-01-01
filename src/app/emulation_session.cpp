@@ -222,9 +222,9 @@ core::Result<void> EmulationSession::start_rom_save(AsyncRomLoader& loader) {
         [&](PersistenceFence fence) { return loader.save_current(emulator_, std::move(fence)); });
 }
 
-core::Result<void> EmulationSession::start_close_save(BackgroundTask<void>& task) {
+core::Result<void> EmulationSession::start_close_save() {
     return start_persistence([&](PersistenceFence fence) {
-        return task.start(
+        return close_task_.start(
             [machine = emulator_, fence = std::move(fence)] {
                 fence();
                 return machine->flush_persistent_data();
@@ -279,6 +279,27 @@ core::Result<void> EmulationSession::retry_disk_save() {
     disk_saver_.clear_error();
     disk_save_error_.clear();
     return request_disk_save();
+}
+
+std::optional<core::Result<void>> EmulationSession::poll_close_save() {
+    auto saved = close_task_.poll();
+    if (!saved)
+        return std::nullopt;
+    finish_background_persistence(*saved);
+    close_saved_ = saved->has_value();
+    return saved;
+}
+
+core::Result<void> EmulationSession::commit_close() {
+    if (!close_saved_)
+        return std::unexpected("The close save has not completed successfully");
+    close_saved_ = false;
+    // All persistent data was flushed by the checked worker. Retire without
+    // repeating disk I/O on the UI thread, then allow saves for the next game.
+    emulator_->set_persistence_enabled(false);
+    auto result = close_rom();
+    emulator_->set_persistence_enabled(true);
+    return result;
 }
 
 core::Result<void> EmulationSession::close_rom() {

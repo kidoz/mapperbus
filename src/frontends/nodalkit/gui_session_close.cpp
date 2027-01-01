@@ -38,7 +38,6 @@ void MapperBusGuiController::request_session_close(bool quit) {
     close_intent_ = quit;
     close_ready_ = false;
     close_captured_ = false;
-    close_data_saved_ = false;
     close_configuration_submitted_ = false;
     close_waiting_configuration_ = false;
     dismiss_configuration_change();
@@ -75,12 +74,6 @@ void MapperBusGuiController::request_session_close(bool quit) {
 }
 
 void MapperBusGuiController::start_close_save() {
-    if (!close_captured_) {
-        update_configuration_from_state();
-        close_previously_paused_ = session_->paused();
-        close_captured_ = true;
-        session_->set_paused(true);
-    }
     dismiss_close_dialog();
     auto content = Box::vertical(12.0F);
     auto spinner = nk::Spinner::create();
@@ -94,8 +87,7 @@ void MapperBusGuiController::start_close_save() {
     close_save_dialog_->set_content(FixedWidthSlot::create(440.0F, content));
     close_save_dialog_->present(window_);
     refresh_ui();
-    auto started = session_->start_close_save(close_save_task_);
-    close_saving_ = started.has_value();
+    auto started = session_->start_close_save();
     if (!started) {
         show_close_error(started.error());
     }
@@ -128,15 +120,14 @@ void MapperBusGuiController::show_close_error(std::string error) {
                 if (response == nk::DialogResponse::Accept) {
                     if (!configuration_saver_.error().empty())
                         retry_configuration_save();
-                    close_data_saved_ = false;
                     close_configuration_submitted_ = false;
                 } else {
+                    session_->keep_open();
                     close_intent_.reset();
                     close_ready_ = false;
                     if (close_captured_)
                         session_->set_paused(close_previously_paused_);
                     close_captured_ = false;
-                    close_data_saved_ = false;
                     close_configuration_submitted_ = false;
                     frame_accumulator_ = std::chrono::nanoseconds{0};
                     last_tick_time_ = std::chrono::steady_clock::now();
@@ -150,19 +141,16 @@ void MapperBusGuiController::show_close_error(std::string error) {
 }
 
 void MapperBusGuiController::poll_session_close() {
-    if (!close_intent_)
+    if (!close_intent_ || close_authorized_)
         return;
-    if (close_saving_) {
-        auto completed = close_save_task_.poll();
+    if (session_->closing()) {
+        auto completed = session_->poll_close_save();
         if (!completed)
             return;
-        close_saving_ = false;
-        session_->finish_background_persistence(*completed);
         if (!*completed) {
             show_close_error(completed->error());
             return;
         }
-        close_data_saved_ = true;
         dismiss_close_dialog();
     }
     if (!close_ready_ || loading_request_ || pending_state_operation_ || disk_export_.busy())
@@ -197,7 +185,13 @@ void MapperBusGuiController::poll_session_close() {
             wait_for_settings();
         return;
     }
-    if (!close_data_saved_) {
+    if (!close_captured_) {
+        update_configuration_from_state();
+        close_previously_paused_ = session_->paused();
+        close_captured_ = true;
+        session_->set_paused(true);
+    }
+    if (!session_->ready_to_close()) {
         start_close_save();
         return;
     }
@@ -213,8 +207,11 @@ void MapperBusGuiController::poll_session_close() {
         show_close_error("Could not save settings: " + configuration_saver_.error());
         return;
     }
+    if (auto closed = session_->commit_close(); !closed) {
+        show_close_error(closed.error());
+        return;
+    }
     if (*close_intent_) {
-        session_->emulator().set_persistence_enabled(false);
         close_authorized_ = true;
         window_.request_close();
         return;
@@ -223,14 +220,6 @@ void MapperBusGuiController::poll_session_close() {
 }
 
 void MapperBusGuiController::finish_close_rom() {
-    // The checked worker already saved all data; retirement must do no I/O.
-    session_->emulator().set_persistence_enabled(false);
-    auto closed = actions_->close_rom();
-    session_->emulator().set_persistence_enabled(true);
-    if (!closed) {
-        show_close_error(closed.error());
-        return;
-    }
     close_intent_.reset();
     close_ready_ = false;
     close_captured_ = false;

@@ -318,12 +318,9 @@ class MapperBusGuiController {
     bool close_ready_ = false;
     bool close_captured_ = false;
     bool close_previously_paused_ = false;
-    bool close_saving_ = false;
     bool close_authorized_ = false;
-    bool close_data_saved_ = false;
     bool close_configuration_submitted_ = false;
     bool close_waiting_configuration_ = false;
-    app::BackgroundTask<void> close_save_task_;
     std::shared_ptr<nk::Dialog> close_save_dialog_;
     std::string announced_disk_save_error_;
     std::weak_ptr<nk::Label> disk_save_status_;

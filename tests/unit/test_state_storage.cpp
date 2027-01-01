@@ -1155,8 +1155,7 @@ TEST_CASE("The GUI session keeps advancing while an FDS autosave is blocked",
     CHECK(session.step_frame() == TickResult::Paused);
     CHECK_FALSE(session.close_rom());
     CHECK_FALSE(session.apply_audio_settings(session.audio_settings()));
-    BackgroundTask<void> close;
-    CHECK_FALSE(session.start_close_save(close));
+    CHECK_FALSE(session.start_close_save());
     CHECK_FALSE(states.poll());
     gate->release();
     auto saved = wait_for_state(states);
@@ -1213,6 +1212,68 @@ TEST_CASE("An exclusive-save start failure keeps tracking the original snapshot 
     CHECK_FALSE(machine.fds().dirty());
 }
 
+TEST_CASE("Only the session can retire a saved game after the close worker finishes",
+          "[app][async]") {
+    StateFixture fixture;
+    auto& session = fixture.session;
+    REQUIRE(session.open_rom(fixture.rom.string()));
+    CHECK_FALSE(session.start_close_save());
+    CHECK_FALSE(session.poll_close_save());
+    CHECK_FALSE(session.commit_close());
+    session.set_paused(true);
+    REQUIRE(session.start_close_save());
+    CHECK(session.closing());
+    CHECK(session.has_cartridge());
+    CHECK_FALSE(session.close_rom());
+    REQUIRE(wait_for_storage([&] { return session.poll_close_save(); }));
+    CHECK_FALSE(session.closing());
+    CHECK(session.ready_to_close());
+    CHECK(session.has_cartridge());
+    CHECK(session.step_frame() == TickResult::Paused);
+    session.set_paused(false);
+    CHECK(session.paused());
+    SECTION("Keep Open after a settings failure") {
+        session.keep_open();
+        CHECK_FALSE(session.commit_close());
+        REQUIRE(session.step_frame() == TickResult::FrameAdvanced);
+        REQUIRE(session.start_close_save());
+        REQUIRE(wait_for_storage([&] { return session.poll_close_save(); }));
+    }
+    SECTION("Settings saved") {
+        REQUIRE(session.ready_to_close());
+    }
+    REQUIRE(session.commit_close());
+    CHECK_FALSE(session.has_cartridge());
+    CHECK_FALSE(session.persistence_active());
+    REQUIRE(session.open_rom(fixture.rom.string()));
+    REQUIRE(session.save_state());
+}
+
+TEST_CASE("A failed close preserves the paused game and can be retried", "[app][async][fds]") {
+    StateFixture fixture;
+    auto& session = fixture.session;
+    REQUIRE(session.open_rom(fixture.rom.string()));
+    const auto changes = fixture.root / "missing-directory" / "disk.fds-save";
+    REQUIRE(session.emulator().load_fds(
+        tests::make_fds_bios(), tests::make_fds_image(2), changes.string()));
+    session.emulator().reset();
+    session.set_paused(true);
+    change_fds_payload(session.emulator().fds(), 42);
+    REQUIRE(session.start_close_save());
+    REQUIRE_FALSE(wait_for_storage([&] { return session.poll_close_save(); }));
+    CHECK_FALSE(session.commit_close());
+    CHECK(session.has_cartridge());
+    CHECK(session.paused());
+    CHECK_FALSE(session.persistence_active());
+    CHECK(session.emulator().fds().dirty());
+    std::filesystem::create_directory(changes.parent_path());
+    REQUIRE(session.start_close_save());
+    REQUIRE(wait_for_storage([&] { return session.poll_close_save(); }));
+    REQUIRE(session.commit_close());
+    CHECK_FALSE(session.has_cartridge());
+    CHECK(std::filesystem::is_regular_file(changes));
+}
+
 TEST_CASE("Quitting a paused empty session can complete persistence", "[app][async]") {
     StateFixture fixture;
     auto& session = fixture.session;
@@ -1220,11 +1281,10 @@ TEST_CASE("Quitting a paused empty session can complete persistence", "[app][asy
     session.set_paused(true);
     AsyncStateIO io;
     CHECK_FALSE(session.start_state_save(io, (fixture.root / "empty.state").string()));
-    BackgroundTask<void> close;
-    REQUIRE(session.start_close_save(close));
-    auto saved = wait_for_storage([&] { return close.poll(); });
+    REQUIRE(session.start_close_save());
+    auto saved = wait_for_storage([&] { return session.poll_close_save(); });
     REQUIRE(saved);
-    session.finish_background_persistence(saved);
+    REQUIRE(session.commit_close());
     CHECK_FALSE(session.persistence_active());
 }
 

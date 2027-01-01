@@ -46,10 +46,20 @@ presentation, and save slots.
 
 The session hands a paused machine to one background writer at a time for a
 state save, media replacement, or shutdown. The writer waits for any earlier
-disk write before accessing the machine. The frontend polls completion and
-returns control through `finish_background_persistence`. Frame stepping and
-resume stay blocked until then. Session clients must release borrowed emulator
-references before starting a writer.
+disk write before accessing the machine. For state saves and media replacement
+the frontend polls completion and calls `finish_background_persistence`.
+For Close and Quit the session owns the worker. After `poll_close_save`
+reports success the machine stays frozen while the GUI saves final settings.
+Only `commit_close` retires the saved machine. Keep Open releases the pause
+guard and restores the previous pause state. Clients release borrowed
+emulator references before starting a writer.
+
+The GUI reads session snapshots and submits hardware changes through
+`apply_controller_hardware` after settings commit. Actual changes clear
+incompatible rewind history. The session negotiates audio on open and
+reconfiguration, reapplies pause, and drains stepped audio without queuing it.
+`BackgroundTask` owns the pending result until a poll consumes it or a
+cancellable task is abandoned.
 
 Cold power initializes internal CPU RAM and bus latches. A soft reset preserves
 RAM. Changing region keeps the APU frame sequencer within the new period.
