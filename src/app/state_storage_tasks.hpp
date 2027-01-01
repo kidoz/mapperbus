@@ -54,13 +54,13 @@ class StateStorageTasks {
     [[nodiscard]] std::optional<core::Result<PreparedStateStorage>> poll_location();
     [[nodiscard]] std::optional<core::Result<void>> poll_open();
     [[nodiscard]] bool scanning() const {
-        return scanning_;
+        return scan_task_.busy();
     }
     [[nodiscard]] bool preparing() const {
-        return preparing_;
+        return prepare_task_.busy();
     }
     [[nodiscard]] bool opening() const {
-        return opening_;
+        return open_task_.busy();
     }
 
   private:
@@ -70,9 +70,6 @@ class StateStorageTasks {
     BackgroundTask<StateSlotStatuses> scan_task_;
     BackgroundTask<PreparedStateStorage> prepare_task_;
     BackgroundTask<void> open_task_;
-    bool scanning_ = false;
-    bool preparing_ = false;
-    bool opening_ = false;
 };
 
 } // namespace mapperbus::app

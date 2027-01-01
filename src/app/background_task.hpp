@@ -40,6 +40,11 @@ template <typename T> class BackgroundTask {
         return start_job(std::move(task), cancellable);
     }
 
+    /// Owner thread only. A completed result stays busy until consumed.
+    [[nodiscard]] bool busy() const {
+        return job_ != nullptr;
+    }
+
     [[nodiscard]] std::optional<core::Result<T>> poll() {
         if (!job_)
             return std::nullopt;

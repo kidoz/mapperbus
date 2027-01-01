@@ -144,61 +144,43 @@ StateStorageTasks::StateStorageTasks(Scan scan, Prepare prepare, Open open)
 
 core::Result<void> StateStorageTasks::scan(StateSlotScanRequest request) {
     (void)scan_task_.cancel();
-    auto started = scan_task_.start(
-        [scan = scan_, request = std::move(request)] { return scan(request); }, true);
-    scanning_ = started.has_value();
-    return started;
+    return scan_task_.start([scan = scan_, request = std::move(request)] { return scan(request); },
+                            true);
 }
 
 core::Result<void> StateStorageTasks::prepare(StateStorageSettings settings,
                                               std::filesystem::path rom,
                                               std::string identity) {
-    if (preparing_)
+    if (prepare_task_.busy())
         return std::unexpected("A storage location is already being checked");
-    auto started = prepare_task_.start(
+    return prepare_task_.start(
         [prepare = prepare_,
          settings = std::move(settings),
          rom = std::move(rom),
          identity = std::move(identity)] { return prepare(settings, rom, identity); },
         true);
-    preparing_ = started.has_value();
-    return started;
 }
 
 core::Result<void> StateStorageTasks::open(std::filesystem::path directory) {
-    auto started = open_task_.start(
+    return open_task_.start(
         [open = open_, directory = std::move(directory)] { return open(directory); }, false);
-    if (started)
-        opening_ = true;
-    return started;
 }
 
 void StateStorageTasks::cancel_chooser() {
     (void)scan_task_.cancel();
     (void)prepare_task_.cancel();
-    scanning_ = false;
-    preparing_ = false;
 }
 
 std::optional<core::Result<StateSlotStatuses>> StateStorageTasks::poll_slots() {
-    auto result = scan_task_.poll();
-    if (result)
-        scanning_ = false;
-    return result;
+    return scan_task_.poll();
 }
 
 std::optional<core::Result<PreparedStateStorage>> StateStorageTasks::poll_location() {
-    auto result = prepare_task_.poll();
-    if (result)
-        preparing_ = false;
-    return result;
+    return prepare_task_.poll();
 }
 
 std::optional<core::Result<void>> StateStorageTasks::poll_open() {
-    auto result = open_task_.poll();
-    if (result)
-        opening_ = false;
-    return result;
+    return open_task_.poll();
 }
 
 } // namespace mapperbus::app

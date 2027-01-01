@@ -27,13 +27,12 @@ class AsyncDiskExport {
     [[nodiscard]] core::Result<void> start(DiskExportRequest request);
     [[nodiscard]] std::optional<core::Result<std::string>> poll();
     [[nodiscard]] bool busy() const {
-        return busy_;
+        return task_.busy();
     }
 
   private:
     Write write_;
     BackgroundTask<std::string> task_;
-    bool busy_ = false;
 };
 
 } // namespace mapperbus::app

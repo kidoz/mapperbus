@@ -21,7 +21,6 @@ core::Result<void> AsyncDiskSave::start(core::DiskSaveSnapshot snapshot) {
             return std::move(snapshot);
         },
         false);
-    running_ = started.has_value();
     if (!started)
         error_ = started.error();
     return started;
@@ -30,7 +29,7 @@ core::Result<void> AsyncDiskSave::start(core::DiskSaveSnapshot snapshot) {
 core::Result<void> AsyncDiskSave::submit(core::DiskSaveSnapshot snapshot) {
     if (handed_off_)
         return std::unexpected("Disk persistence belongs to another save operation");
-    if (running_) {
+    if (task_.busy()) {
         next_ = std::move(snapshot);
         return {};
     }
@@ -45,7 +44,6 @@ std::optional<core::Result<core::DiskSaveSnapshot>> AsyncDiskSave::poll() {
     auto result = task_.poll();
     if (!result)
         return std::nullopt;
-    running_ = false;
     if (!*result) {
         error_ = result->error();
         next_.reset(); // RAM retains the latest data; Retry takes a fresh copy.
@@ -69,7 +67,6 @@ PersistenceFence AsyncDiskSave::begin_handoff() {
 void AsyncDiskSave::finish_handoff(const core::Result<void>& result) {
     // The exclusive worker waited for the fence before accessing the machine.
     (void)task_.poll();
-    running_ = false;
     handed_off_ = false;
     error_ = result ? std::string{} : result.error();
 }

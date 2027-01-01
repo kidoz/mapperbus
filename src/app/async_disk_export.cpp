@@ -34,23 +34,17 @@ core::Result<void> write_disk_export(const DiskExportRequest& request) {
 AsyncDiskExport::AsyncDiskExport(Write write) : write_(std::move(write)) {}
 
 core::Result<void> AsyncDiskExport::start(DiskExportRequest request) {
-    auto started = task_.start(
+    return task_.start(
         [write = write_, request = std::move(request)]() -> core::Result<std::string> {
             if (auto result = write(request); !result)
                 return std::unexpected(result.error());
             return request.path;
         },
         false);
-    if (started)
-        busy_ = true;
-    return started;
 }
 
 std::optional<core::Result<std::string>> AsyncDiskExport::poll() {
-    auto result = task_.poll();
-    if (result)
-        busy_ = false;
-    return result;
+    return task_.poll();
 }
 
 } // namespace mapperbus::app

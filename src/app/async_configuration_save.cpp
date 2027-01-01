@@ -13,7 +13,6 @@ void AsyncConfigurationSave::start_latest() {
             return write(configuration, path);
         },
         false);
-    running_ = started.has_value();
     if (started)
         running_revision_ = latest_->revision;
     else
@@ -22,7 +21,7 @@ void AsyncConfigurationSave::start_latest() {
 
 std::uint64_t AsyncConfigurationSave::submit(MapperBusConfiguration configuration) {
     latest_ = Request{.revision = ++revision_, .configuration = std::move(configuration)};
-    if (!running_ && error_.empty())
+    if (!task_.busy() && error_.empty())
         start_latest();
     return revision_;
 }
@@ -32,7 +31,6 @@ std::optional<ConfigurationSaveCompletion> AsyncConfigurationSave::poll() {
     if (!result)
         return std::nullopt;
     const auto completed_revision = running_revision_;
-    running_ = false;
     if (*result) {
         saved_revision_ = completed_revision;
         error_.clear();
@@ -46,7 +44,7 @@ std::optional<ConfigurationSaveCompletion> AsyncConfigurationSave::poll() {
 }
 
 void AsyncConfigurationSave::retry() {
-    if (running_ || !latest_)
+    if (task_.busy() || !latest_)
         return;
     error_.clear();
     if (unsaved())
@@ -54,7 +52,7 @@ void AsyncConfigurationSave::retry() {
 }
 
 void AsyncConfigurationSave::replace_failed(MapperBusConfiguration configuration) {
-    if (running_)
+    if (task_.busy())
         return;
     error_.clear();
     (void)submit(std::move(configuration));

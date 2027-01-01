@@ -20,7 +20,7 @@ class AsyncDiskSave {
     [[nodiscard]] core::Result<void> submit(core::DiskSaveSnapshot snapshot);
     [[nodiscard]] std::optional<core::Result<core::DiskSaveSnapshot>> poll();
     [[nodiscard]] bool busy() const {
-        return running_;
+        return task_.busy();
     }
     [[nodiscard]] const std::string& error() const {
         return error_;
@@ -45,7 +45,6 @@ class AsyncDiskSave {
     BackgroundTask<core::DiskSaveSnapshot> task_;
     std::optional<core::DiskSaveSnapshot> next_;
     std::string error_;
-    bool running_ = false;
     bool handed_off_ = false;
 };
 

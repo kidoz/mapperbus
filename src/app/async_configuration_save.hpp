@@ -30,7 +30,7 @@ class AsyncConfigurationSave {
     /// Discard an unapplied failed proposal in favor of current live settings.
     void replace_failed(MapperBusConfiguration configuration);
     [[nodiscard]] bool busy() const {
-        return running_;
+        return task_.busy();
     }
     [[nodiscard]] bool unsaved() const {
         return latest_ && latest_->revision != saved_revision_;
@@ -52,7 +52,6 @@ class AsyncConfigurationSave {
     std::uint64_t revision_ = 0;
     std::uint64_t running_revision_ = 0;
     std::uint64_t saved_revision_ = 0;
-    bool running_ = false;
     std::string error_;
 };
 
