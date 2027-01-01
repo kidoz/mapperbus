@@ -5,12 +5,16 @@ All notable changes to MapperBus are documented in this file.
 The format is based on Keep a Changelog, and this project adheres to Semantic
 Versioning.
 
-## [Unreleased]
+## [0.7.5] - 2027-01-01
 
 ### Changed
 
 - Require NodalKit 0.10.0 or later for the GUI and update the bundled and
   Arch Linux builds to 0.10.0.
+- Keep the game paused while Close or Quit finishes saving progress and
+  settings. A failed save keeps the game available for retry.
+- Preserve the version 23 snapshot layout and write deterministic values
+  for unused audio channel bytes.
 
 ### Fixed
 
