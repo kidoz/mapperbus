@@ -333,7 +333,11 @@ test_mappers = executable('test-mappers',
 # Full-chip snapshot validation is more expensive without optimization or under ASan/UBSan.
 mapper_test_sanitize = get_option('b_sanitize')
 mapper_test_timeout = 60
-if get_option('optimization') == '0' or mapper_test_sanitize.contains('address') or mapper_test_sanitize.contains('undefined')
+if mapper_test_sanitize.contains('address') or mapper_test_sanitize.contains('undefined')
+    # The exhaustive matrices execute millions of instrumented reads and
+    # snapshots. Keep a finite budget separate from ordinary debug builds.
+    mapper_test_timeout = 600
+elif get_option('optimization') == '0'
     mapper_test_timeout = 120
 endif
 # Keep the older multicart matrices separate from unrelated mapper families.

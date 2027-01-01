@@ -228,9 +228,10 @@ jobs:
           LDFLAGS: -lstdc++exp
         run: |
           meson setup buildDir-sanitize \
+            -Dcpp_args=-fno-omit-frame-pointer \
             -Dwerror=true \
             -Db_sanitize=address,undefined \
-            -Doptimization=1 \
+            -Doptimization=2 \
             -Db_lto=false \
             -Db_lundef=false \
             -Denable_nodalkit_gui=true
