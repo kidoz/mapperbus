@@ -38,7 +38,9 @@ Paths are relative to the repository root.
 | `tests/support/` | Synthetic ROM/capture programs, archive writers, and pinned diagnostic metadata |
 | `subprojects/*.wrap` | Dependency fallback declarations |
 | `subprojects/packagefiles/` | Meson packaging overlays for dependencies |
-| `packaging/` | Linux launcher/icon and Arch Linux packaging |
+| `tools/ci_report.py`, `tools/upstream_notices.py` | CI coverage, dependency inventory and notice checks |
+| `tools/package_macos.py`, `tools/distribute_macos.py` | Local app bundles and distribution archives |
+| `packaging/` | macOS resources, Linux launcher/icon and Arch Linux packaging |
 | `.github/workflows/` | Build, test, sanitizer, lint, and Linux CI workflows |
 | `docs/` | Tutorials, how-to guides, reference, and explanation |
 

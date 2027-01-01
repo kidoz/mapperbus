@@ -94,6 +94,7 @@ jobs:
           meson compile -C buildDir mapperbus-macos-app
           test -x buildDir/MapperBus.app/Contents/MacOS/mapperbus
           plutil -lint buildDir/MapperBus.app/Contents/Info.plist
+          codesign --verify --deep --strict buildDir/MapperBus.app
 
       - name: Record dependency inventory
         run: python3 tools/ci_report.py inventory buildDir
@@ -177,6 +178,9 @@ jobs:
 
       - name: Install Meson
         run: pip install meson==${MESON_VERSION}
+
+      - name: Test reporting and distribution tools
+        run: python3 -m unittest discover -s tools -p 'test_*.py'
 
       - name: clang-format check
         run: |

@@ -66,6 +66,27 @@ This target creates a local application bundle; Developer ID signing and
 notarization for distribution are separate release work. The existing
 `meson install` executable layout is unchanged.
 
+## Prepare a macOS distribution archive
+
+Use a trusted local release build, a Developer ID Application certificate
+and a configured `notarytool` keychain profile. Review the
+[Apple notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
+before running this command. **It submits a signed copy to Apple.**
+
+```sh
+python3 tools/distribute_macos.py buildDir-gui/MapperBus.app MapperBus-release.zip \
+  --identity "$DEVELOPER_ID_APPLICATION" --keychain-profile "$NOTARY_PROFILE"
+```
+
+Supply the full certificate name including the team ID and the profile name.
+Keep passwords and private keys in the keychain. The script signs the copied
+libraries before the app and enables the hardened runtime with Apple's
+[audio input entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.device.audio-input)
+for optional microphone use. It requires acceptance, staples and validates the
+ticket, runs Gatekeeper assessment and creates a fresh ZIP. The local bundle
+and any existing release archive stay untouched. Test the final archive on a
+clean Mac before publishing.
+
 ## Use the Linux and Windows icons
 
 On Linux, build and [install the NodalKit GUI](build-and-install.md).
