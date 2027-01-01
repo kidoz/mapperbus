@@ -91,7 +91,8 @@ core::Result<std::filesystem::path> locate_state_directory(const StateStorageSet
     const auto end = std::filesystem::directory_iterator{};
     while (!error && iterator != end) {
         if (iterator->path().filename().string().ends_with(suffix) &&
-            std::filesystem::is_directory(iterator->symlink_status(error))) {
+            std::filesystem::is_directory(iterator->symlink_status(error)) &&
+            core::reject_link(iterator->path(), "Save-state directory")) {
             matches.push_back(iterator->path());
         }
         iterator.increment(error);

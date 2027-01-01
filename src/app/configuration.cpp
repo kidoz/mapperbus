@@ -855,6 +855,9 @@ std::filesystem::path mapperbus_configuration_path() {
 
 namespace {
 core::Result<bool> settings_present(const std::filesystem::path& path) {
+    // Check native reparse points before a dangling link can look like a missing file.
+    if (auto checked = core::reject_link(path, "Settings file"); !checked)
+        return std::unexpected(checked.error());
     std::error_code error;
     const auto status = std::filesystem::symlink_status(path, error);
     if (error == std::errc::no_such_file_or_directory)

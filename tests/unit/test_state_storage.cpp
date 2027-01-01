@@ -12,6 +12,7 @@
 #include "../support/legacy_state.hpp"
 #include "../support/rewind_input.hpp"
 #include "../support/test_rom.hpp"
+#include "../support/test_symlink.hpp"
 #include "app/async_disk_export.hpp"
 #include "app/async_disk_save.hpp"
 #include "app/async_state_io.hpp"
@@ -177,14 +178,10 @@ TEST_CASE("Save-state directories cannot redirect state writes through symlinks"
     std::filesystem::create_directories(outside);
     std::filesystem::create_directories(directory.parent_path());
     const auto alias = directory.parent_path() / ("A--" + session.game_identity());
-    std::error_code error;
-    std::filesystem::create_directory_symlink(outside, alias, error);
-    if (error == std::errc::permission_denied || error == std::errc::operation_not_supported)
-        SKIP("Cannot create symlinks: " << error.message());
-    REQUIRE_FALSE(error);
+    tests::make_test_symlink(outside, alias, true);
     CHECK(state_directory_for_game(fixture.settings, fixture.rom, session.game_identity()) ==
           directory);
-    std::filesystem::create_directory_symlink(outside, directory);
+    tests::make_test_symlink(outside, directory, true);
     CHECK_FALSE(session.save_state());
     CHECK_FALSE(session.load_state());
     CHECK(std::filesystem::is_empty(outside));
@@ -198,12 +195,7 @@ TEST_CASE("Portable storage rejects a linked root", "[app][state][storage]") {
     REQUIRE(session.open_rom(fixture.rom.string()));
     const auto outside = fixture.root / "outside";
     std::filesystem::create_directory(outside);
-    std::error_code error;
-    std::filesystem::create_directory_symlink(
-        outside, fixture.rom.parent_path() / "mapperbus-states", error);
-    if (error == std::errc::permission_denied || error == std::errc::operation_not_supported)
-        SKIP("Cannot create symlinks: " << error.message());
-    REQUIRE_FALSE(error);
+    tests::make_test_symlink(outside, fixture.rom.parent_path() / "mapperbus-states", true);
     CHECK_FALSE(prepare_state_storage(portable, fixture.rom, session.game_identity()));
     CHECK_FALSE(session.save_state());
     CHECK_FALSE(session.load_state());
@@ -224,11 +216,7 @@ TEST_CASE("A linked slot never redirects reads or falls through to legacy state"
     std::filesystem::create_directories(session.state_directory());
     const auto target = fixture.root / "outside.state";
     const auto slot = session.state_path_for_slot();
-    std::error_code error;
-    std::filesystem::create_symlink(target, slot, error);
-    if (error == std::errc::permission_denied || error == std::errc::operation_not_supported)
-        SKIP("Cannot create symlinks: " << error.message());
-    REQUIRE_FALSE(error);
+    tests::make_test_symlink(target, slot);
     CHECK_FALSE(session.load_state());
     fixture.write(target, bytes);
     CHECK_FALSE(session.load_state());
@@ -709,6 +697,7 @@ TEST_CASE("Storage preparation validates and installs a writable content-identif
     StateStorageTasks tasks;
     REQUIRE(tasks.prepare(settings, fixture.rom, session.game_identity()));
     auto prepared = wait_for_storage([&] { return tasks.poll_location(); });
+    INFO((prepared ? "success" : prepared.error()));
     REQUIRE(prepared);
     CHECK(prepared->directory == retained);
     CHECK(session.state_directory() == original); // Preparation alone never commits.
@@ -1361,16 +1350,14 @@ TEST_CASE("Disk exports preserve the source through symlinks", "[app][fds][expor
     const auto alias = fixture.root / "source-link.fds";
     const auto destination = fixture.root / "export.fds";
     fixture.write(source, disk);
-    std::error_code error;
-    std::filesystem::create_symlink(source, alias, error);
-    if (error)
-        SKIP("Cannot create symlinks: " << error.message());
+    tests::make_test_symlink(source, alias);
     auto result = write_disk_export({alias.string(), source.string(), changed});
     REQUIRE_FALSE(result);
     CHECK(result.error().find("preserve the original") != std::string::npos);
-    std::filesystem::create_symlink(source, destination.string() + ".tmp");
+    tests::make_test_symlink(source, destination.string() + ".tmp");
     REQUIRE(write_disk_export({destination.string(), source.string(), changed}));
-    CHECK(std::filesystem::is_symlink(destination.string() + ".tmp"));
+    CHECK(std::filesystem::equivalent(source, destination.string() + ".tmp"));
+    CHECK_FALSE(core::reject_link(destination.string() + ".tmp", "existing link"));
     CHECK(*core::read_binary_file_capped(source.string(), disk.size(), "source") == disk);
 }
 

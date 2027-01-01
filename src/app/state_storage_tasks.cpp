@@ -40,14 +40,32 @@ core::Result<void> check_writable(const std::filesystem::path& directory) {
             }
         } probe{directory / (".mapperbus-write-check-" + std::to_string(nonce) + "-" +
                              std::to_string(attempt))};
-        // C++23 exclusive creation: never truncate an existing user's file.
+#if defined(_WIN32)
+        // Use the same exclusive native creation as atomic saves on MinGW.
+        const auto file = CreateFileW(probe.path.c_str(),
+                                      GENERIC_WRITE,
+                                      0,
+                                      nullptr,
+                                      CREATE_NEW,
+                                      FILE_ATTRIBUTE_NORMAL,
+                                      nullptr);
+        if (file == INVALID_HANDLE_VALUE)
+            continue;
+        probe.owned = true;
+        DWORD written = 0;
+        const bool ok = WriteFile(file, "", 1, &written, nullptr) && written == 1;
+        const bool closed = CloseHandle(file) != 0;
+        const bool success = ok && closed;
+#else
         std::ofstream file(probe.path, std::ios::binary | std::ios::out | std::ios::noreplace);
         if (!file)
             continue;
         probe.owned = true;
         file.put('\0');
         file.close();
-        if (!file)
+        const bool success = file.good();
+#endif
+        if (!success)
             return std::unexpected("Cannot write to save-state folder: " + directory.string());
         std::error_code error;
         std::filesystem::remove(probe.path, error);

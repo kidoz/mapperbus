@@ -12,6 +12,7 @@
 #include <thread>
 #include <utility>
 
+#include "../support/test_symlink.hpp"
 #include "app/async_configuration_load.hpp"
 #include "app/async_configuration_save.hpp"
 #include "app/configuration.hpp"
@@ -1362,7 +1363,7 @@ core::Result<LoadedConfiguration> wait_configuration_load(AsyncConfigurationLoad
 }
 void write_startup_text(const std::filesystem::path& path, const std::string& text) {
     std::filesystem::create_directories(path.parent_path());
-    std::ofstream file(path);
+    std::ofstream file(path, std::ios::binary);
     file << text;
     REQUIRE(file.good());
 }
@@ -1415,13 +1416,10 @@ TEST_CASE("Startup settings reject linked and dangling primary paths",
     const auto legacy = fixture.path.parent_path() / "config.ini";
     write_startup_text(legacy, "[frontend]\naudio_volume=23\n");
     const ConfigurationLoadRequest request{fixture.path, legacy};
-    std::error_code error;
-    std::filesystem::create_symlink(legacy, fixture.path, error);
-    if (error)
-        SKIP("Cannot create symlinks: " << error.message());
+    tests::make_test_symlink(legacy, fixture.path);
     CHECK_FALSE(read_startup_configuration(request));
     std::filesystem::remove(fixture.path);
-    std::filesystem::create_symlink(fixture.path.parent_path() / "missing", fixture.path);
+    tests::make_test_symlink(fixture.path.parent_path() / "missing", fixture.path);
     CHECK_FALSE(read_startup_configuration(request));
     std::filesystem::remove(fixture.path);
 }
