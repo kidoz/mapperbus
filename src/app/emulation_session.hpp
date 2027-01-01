@@ -259,6 +259,7 @@ class EmulationSession {
     /// re-applies settings to the emulator so the DRC watermark/cap and the APU
     /// output rate match the real device.
     void reconcile_audio_sample_rate();
+    [[nodiscard]] core::Result<void> initialize_audio_backend();
     core::Result<void> reinitialize_audio_backend();
     core::Result<void> reinitialize_video_backend();
 

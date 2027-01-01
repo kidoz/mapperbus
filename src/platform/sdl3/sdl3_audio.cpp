@@ -12,12 +12,12 @@ Sdl3Audio::~Sdl3Audio() {
 }
 
 bool Sdl3Audio::initialize(int sample_rate, int buffer_size, int channels) {
-    if (!SDL_Init(SDL_INIT_AUDIO)) {
+    shutdown();
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         return false;
     }
 
     channels_ = channels;
-    requested_rate_ = sample_rate;
 
     const int requested_frames = std::max(256, buffer_size);
     const std::string requested_frames_text = std::to_string(requested_frames);
@@ -31,20 +31,25 @@ bool Sdl3Audio::initialize(int sample_rate, int buffer_size, int channels) {
 
     stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (!stream_) {
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
         return false;
     }
 
-    // Query the actual device format. When the audio server cannot honor the
-    // requested rate (e.g. requesting 96 kHz from a 48 kHz PipeWire sink), SDL3
-    // inserts an internal resampler whose variable buffer latency destabilizes
-    // the DRC feedback loop. The caller can reconfigure the APU to this rate to
-    // eliminate the hidden resampler from the path.
-    SDL_AudioSpec dst_spec{};
-    if (SDL_GetAudioStreamFormat(stream_, nullptr, &dst_spec)) {
-        actual_rate_ = dst_spec.freq;
-    } else {
-        actual_rate_ = sample_rate;
+    // SDL binds the output side to the device. Match the producer's input
+    // frequency before queuing any data, keeping our float format and channels.
+    SDL_AudioSpec output{};
+    if (!SDL_GetAudioStreamFormat(stream_, nullptr, &output)) {
+        shutdown();
+        return false;
     }
+    if (output.freq != spec.freq) {
+        spec.freq = output.freq;
+        if (!SDL_SetAudioStreamFormat(stream_, &spec, nullptr)) {
+            shutdown();
+            return false;
+        }
+    }
+    actual_rate_ = spec.freq;
 
     SDL_AudioSpec device_spec{};
     int device_frames = 0;
@@ -63,10 +68,12 @@ bool Sdl3Audio::initialize(int sample_rate, int buffer_size, int channels) {
     const int frame_count = buffer_size_frames_;
     const std::size_t silence_samples = static_cast<std::size_t>(frame_count) * channels;
     std::vector<float> silence(silence_samples, 0.0f);
-    SDL_PutAudioStreamData(
-        stream_, silence.data(), static_cast<int>(silence.size() * sizeof(float)));
-
-    SDL_ResumeAudioStreamDevice(stream_);
+    if (!SDL_PutAudioStreamData(
+            stream_, silence.data(), static_cast<int>(silence.size() * sizeof(float))) ||
+        !SDL_ResumeAudioStreamDevice(stream_)) {
+        shutdown();
+        return false;
+    }
     return true;
 }
 
@@ -81,8 +88,8 @@ void Sdl3Audio::shutdown() {
     if (stream_) {
         SDL_DestroyAudioStream(stream_);
         stream_ = nullptr;
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
     }
-    requested_rate_ = 0;
     actual_rate_ = 0;
     buffer_size_frames_ = 0;
 }

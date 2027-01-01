@@ -56,12 +56,8 @@ core::Result<void> EmulationSession::initialize() {
         return std::unexpected(std::string("Failed to initialize video backend"));
     }
 
-    const int channels = audio_settings_.stereo_mode == core::StereoMode::PseudoStereo ? 2 : 1;
-    if (!audio_->initialize(
-            audio_settings_.sample_rate, audio_settings_.buffer_size_samples, channels)) {
-        return std::unexpected(std::string("Failed to initialize audio backend"));
-    }
-    reconcile_audio_sample_rate();
+    if (auto result = initialize_audio_backend(); !result)
+        return result;
 
     initialized_ = true;
     return {};
@@ -763,19 +759,28 @@ void EmulationSession::submit_current_frame(bool predict) {
     waiting_for_picture_ = false;
     const auto& frame = emulator_->frame_buffer();
     // Feed the device before a potentially blocking VSync present.
-    const std::size_t count = emulator_->drain_audio(audio_staging_.data(), audio_staging_.size());
-    if (count > 0) {
-        const int channels = audio_settings_.stereo_mode == core::StereoMode::PseudoStereo ? 2 : 1;
-        live_microphone_.mix_into(
-            {audio_staging_.data(), count}, audio_settings_.sample_rate, channels);
-        audio_->queue_samples({audio_staging_.data(), count});
-    }
+    if (paused_) {
+        // A paused device cannot drain. Discard stepped audio and keep the
+        // rate controller on its last real playback measurement.
+        while (emulator_->drain_audio(audio_staging_.data(), audio_staging_.size()) ==
+               audio_staging_.size()) {
+        }
+    } else {
+        const auto count = emulator_->drain_audio(audio_staging_.data(), audio_staging_.size());
+        if (count > 0) {
+            const int channels =
+                audio_settings_.stereo_mode == core::StereoMode::PseudoStereo ? 2 : 1;
+            live_microphone_.mix_into(
+                {audio_staging_.data(), count}, audio_settings_.sample_rate, channels);
+            audio_->queue_samples({audio_staging_.data(), count});
+        }
 
-    const float fill_ratio = std::clamp(static_cast<float>(audio_->queued_samples()) /
-                                            static_cast<float>(max_queued_samples()),
-                                        0.0f,
-                                        1.0f);
-    emulator_->update_audio_rate_control(smooth_audio_fill_ratio(fill_ratio));
+        const float fill_ratio = std::clamp(static_cast<float>(audio_->queued_samples()) /
+                                                static_cast<float>(max_queued_samples()),
+                                            0.0f,
+                                            1.0f);
+        emulator_->update_audio_rate_control(smooth_audio_fill_ratio(fill_ratio));
+    }
     // Only the second machine rolls forward. Reuse the sampled button levels,
     // never poll the host twice or send speculative audio/saves to the user.
     showing_prediction_ = false;
@@ -823,13 +828,18 @@ core::Result<void> EmulationSession::reinitialize_audio_backend() {
     }
 
     audio_->shutdown();
+    return initialize_audio_backend();
+}
 
+core::Result<void> EmulationSession::initialize_audio_backend() {
     const int channels = audio_settings_.stereo_mode == core::StereoMode::PseudoStereo ? 2 : 1;
     if (!audio_->initialize(
             audio_settings_.sample_rate, audio_settings_.buffer_size_samples, channels)) {
-        return std::unexpected(std::string("Failed to reinitialize audio backend"));
+        return std::unexpected(std::string("Failed to initialize audio backend"));
     }
     reconcile_audio_sample_rate();
+    if (paused_)
+        audio_->pause();
 
     return {};
 }
@@ -839,10 +849,8 @@ void EmulationSession::reconcile_audio_sample_rate() {
     if (device_rate <= 0 || device_rate == audio_settings_.sample_rate) {
         return;
     }
-    // The device could not honor the requested rate and is silently resampling.
-    // Reconfigure the APU to the real device rate so SDL3's hidden internal
-    // resampler is taken out of the path — its variable buffer latency would
-    // otherwise destabilize the DRC feedback loop (heard as crackle).
+    // The backend negotiated the producer rate before accepting samples.
+    // Keep the APU and the queue's frame-based watermarks in that same unit.
     audio_settings_.sample_rate = device_rate;
     emulator_->apply_audio_settings(audio_settings_);
 }

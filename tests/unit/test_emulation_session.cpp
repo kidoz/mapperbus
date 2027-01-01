@@ -35,6 +35,7 @@ class TestAudioBackend : public platform::AudioBackend {
         if (!initialize_result) {
             return false;
         }
+        device_paused = false;
         initialized = true;
         initialize_calls += 1;
         last_sample_rate = sample_rate;
@@ -765,6 +766,55 @@ core::Byte read_controller(EmulationSession& session, int player) {
     return state;
 }
 } // namespace
+
+TEST_CASE("Paused steps keep video and input moving without queuing playback",
+          "[app][audio][transition]") {
+    core::register_builtin_mappers();
+    auto audio = std::make_unique<TestAudioBackend>();
+    auto* sound = audio.get();
+    auto video = std::make_unique<TestVideoBackend>();
+    auto* screen = video.get();
+    auto input = std::make_unique<ActionInput>();
+    auto* pad = input.get();
+    EmulationSession session(std::move(video), std::move(audio), std::move(input));
+    REQUIRE(session.open_rom(test_rom_path()));
+    session.set_paused(true);
+    for (int i = 0; i < 60; ++i)
+        REQUIRE(session.step_frame() == TickResult::FrameAdvanced);
+    CHECK(sound->queued_batches == 0);
+    CHECK(screen->render_calls == 60);
+    CHECK(pad->poll_count == 60);
+    std::array<float, 32> samples{};
+    CHECK(session.emulator().drain_audio(samples.data(), samples.size()) == 0);
+    session.set_paused(false);
+    REQUIRE(session.tick() == TickResult::FrameAdvanced);
+    CHECK(sound->queued_batches == 1);
+}
+
+TEST_CASE("Audio reconfiguration preserves device pause on success and recovery",
+          "[app][audio][transition]") {
+    core::register_builtin_mappers();
+    auto audio = std::make_unique<TestAudioBackend>();
+    auto* sound = audio.get();
+    EmulationSession session(std::make_unique<platform::NullVideo>(),
+                             std::move(audio),
+                             std::make_unique<platform::NullInput>());
+    REQUIRE(session.open_rom(test_rom_path()));
+    session.set_paused(true);
+    auto settings = session.audio_settings();
+    settings.sample_rate = 48000;
+    SECTION("successful change") {
+        REQUIRE(session.apply_audio_settings(settings));
+    }
+    SECTION("restore after failure") {
+        sound->fail_initialize_calls = 1;
+        REQUIRE_FALSE(session.apply_audio_settings(settings));
+    }
+    CHECK(session.paused());
+    CHECK(sound->device_paused);
+    session.set_paused(false);
+    CHECK_FALSE(sound->device_paused);
+}
 
 TEST_CASE("Paused restore never shows the abandoned picture or advances the machine",
           "[app][state][transition]") {

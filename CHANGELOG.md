@@ -17,6 +17,8 @@ Versioning.
 - Make snapshots immediately reloadable after switching between NTSC, PAL
   and Hybrid timing. A paused restore clears the previous picture until a
   frame is rendered.
+- Match the SDL playback stream to the negotiated sample rate. Frame steps
+  discard audio while paused, and changing audio settings preserves pause.
 
 ## [0.7.4] - 2026-12-28
 

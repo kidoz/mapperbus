@@ -944,6 +944,10 @@ if get_option('enable_sdl3')
     )
     test('fsr1', test_fsr1)
 
+    test_sdl3_audio = executable('test-sdl3-audio',
+        'unit/test_sdl3_audio.cpp', dependencies : [mapperbus_sdl3_audio_dep, mapperbus_app_dep, catch2_dep])
+    test('sdl3-audio', test_sdl3_audio, env : ['SDL_AUDIODRIVER=dummy'])
+
     test_sdl3_microphone = executable('test-sdl3-microphone',
         'unit/test_sdl3_microphone.cpp', dependencies : [mapperbus_sdl3_dep, mapperbus_app_dep, catch2_dep])
     test('sdl3-microphone', test_sdl3_microphone, env : ['SDL_AUDIODRIVER=dummy'])
