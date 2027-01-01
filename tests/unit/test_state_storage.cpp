@@ -123,7 +123,7 @@ TEST_CASE("Central states survive ROM moves and selected slots follow content",
     REQUIRE(
         std::filesystem::path(path).parent_path().filename().string().ends_with("--" + identity));
     const auto snapshot = session.emulator().save_state();
-    session.close_rom();
+    REQUIRE(session.close_rom());
     const auto renamed = fixture.root / "moved" / "Renamed.nes";
     std::filesystem::create_directories(renamed.parent_path());
     std::filesystem::rename(fixture.rom, renamed);

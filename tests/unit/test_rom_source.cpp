@@ -362,7 +362,7 @@ TEST_CASE("Archives reject invalid media and preserve the active session", "[app
         CHECK(session.paused());
         CHECK(session.emulator().save_state() == before);
     }
-    session.close_rom();
+    REQUIRE(session.close_rom());
     CHECK(session.current_rom_member().empty());
 }
 
@@ -602,7 +602,7 @@ TEST_CASE("FDS archive sources share disk identity, BIOS validation, and side co
     session.set_fds_bios_path((fixture.root / "missing.bin").string());
     CHECK_FALSE(session.open_rom(raw.string()));
     CHECK(session.emulator().save_state() == before);
-    session.close_rom();
+    REQUIRE(session.close_rom());
     CHECK_FALSE(session.emulator().fds().is_loaded());
 }
 } // namespace mapperbus::app
@@ -2370,7 +2370,7 @@ TEST_CASE("BxROM WRAM loading preserves battery across raw archived and staged s
                         session.power_cycle();
                         session.emulator().step_frame();
                         REQUIRE(session.emulator().read_cpu(0x14U) == (battery ? 0xA7U : 0U));
-                        session.close_rom();
+                        REQUIRE(session.close_rom());
                         REQUIRE(std::filesystem::exists(save) == battery);
                         if (battery) {
                             const auto persisted =
@@ -2395,7 +2395,7 @@ TEST_CASE("BxROM WRAM loading preserves battery across raw archived and staged s
                         const auto snapshot = prepared->emulator->save_state();
                         session.adopt_rom(std::move(*prepared));
                         REQUIRE(session.emulator().save_state() == snapshot);
-                        session.close_rom();
+                        REQUIRE(session.close_rom());
                     }
                     const auto archive_save =
                         storage / "battery" / (core::sha256_hex(core::rom_sha256(bytes)) + ".sav");
@@ -2462,7 +2462,7 @@ TEST_CASE("LPC board profile survives raw archive and staged session loading",
             REQUIRE(session.emulator().flush_persistent_data());
             session.adopt_rom(std::move(*prepared));
             REQUIRE(session.emulator().save_state() == staged);
-            session.close_rom();
+            REQUIRE(session.close_rom());
             REQUIRE(std::filesystem::exists(fixture.root / (stem + ".sav")) == battery);
             for (bool seven_zip : {false, true}) {
                 const auto path = fixture.root / (stem + (seven_zip ? ".7z" : ".zip"));
@@ -2521,7 +2521,7 @@ TEST_CASE("Mapper 242 raw archived and staged loading preserve menu pads and bat
                     if (battery)
                         REQUIRE(session.emulator().read_cpu(0x15U) == 0xA7U);
                     REQUIRE(session.emulator().load_state(saved));
-                    session.close_rom();
+                    REQUIRE(session.close_rom());
                     REQUIRE(std::filesystem::exists(save) == battery);
                     if (battery) {
                         auto persisted =
@@ -2550,7 +2550,7 @@ TEST_CASE("Mapper 242 raw archived and staged loading preserve menu pads and bat
                     REQUIRE(session.emulator().flush_persistent_data());
                     session.adopt_rom(std::move(*prepared));
                     REQUIRE(session.emulator().save_state() == staged);
-                    session.close_rom();
+                    REQUIRE(session.close_rom());
                 }
                 const auto archive_save =
                     storage / "battery" / (core::sha256_hex(core::rom_sha256(bytes)) + ".sav");
@@ -2635,7 +2635,7 @@ TEST_CASE("Decathlon raw archived and staged loading distinguish soft reset from
             session.emulator().step_frame();
             REQUIRE(session.emulator().read_cpu(0x14U) == 3U);
             REQUIRE(session.emulator().read_cpu(0x15U) == 7U);
-            session.close_rom();
+            REQUIRE(session.close_rom());
             for (bool seven_zip : {false, true}) {
                 const auto path = fixture.root / (stem + (seven_zip ? ".7z" : ".zip"));
                 if (seven_zip)
@@ -2694,7 +2694,7 @@ TEST_CASE("F003 loading preserves battery WRAM and separates soft reset from col
             session.emulator().step_frame();
             REQUIRE(session.emulator().read_cpu(0x14U) == 0xA7U);
             REQUIRE(session.emulator().read_cpu(0x15U) == 0U);
-            session.close_rom();
+            REQUIRE(session.close_rom());
             auto persisted = core::read_binary_file_capped(save.string(), 8192U, "F003 save");
             REQUIRE(persisted);
             REQUIRE(persisted->size() == 8192U);
@@ -2716,7 +2716,7 @@ TEST_CASE("F003 loading preserves battery WRAM and separates soft reset from col
             REQUIRE(session.emulator().flush_persistent_data());
             session.adopt_rom(std::move(*prepared));
             REQUIRE(session.emulator().save_state() == staged);
-            session.close_rom();
+            REQUIRE(session.close_rom());
             const auto archive_save =
                 storage / "battery" / (core::sha256_hex(core::rom_sha256(bytes)) + ".sav");
             REQUIRE(std::filesystem::exists(archive_save));
@@ -2782,7 +2782,7 @@ TEST_CASE("G0151 loading preserves narrow battery RAM and distinguishes retained
             REQUIRE(session.emulator().read_cpu(0x16U) == 0xA7U);
             REQUIRE(session.emulator().read_cpu(0x14U) == 63U);
             REQUIRE(session.emulator().read_cpu(0x15U) == 255U);
-            session.close_rom();
+            REQUIRE(session.close_rom());
             auto persisted = core::read_binary_file_capped(save.string(), 2048U, "G0151 save");
             REQUIRE(persisted);
             REQUIRE(persisted->size() == 2048U);
@@ -2805,7 +2805,7 @@ TEST_CASE("G0151 loading preserves narrow battery RAM and distinguishes retained
             REQUIRE(session.emulator().flush_persistent_data());
             session.adopt_rom(std::move(*prepared));
             REQUIRE(session.emulator().save_state() == staged);
-            session.close_rom();
+            REQUIRE(session.close_rom());
             const auto archive_save =
                 storage / "battery" / (core::sha256_hex(core::rom_sha256(bytes)) + ".sav");
             REQUIRE(std::filesystem::exists(archive_save));
@@ -2882,7 +2882,7 @@ TEST_CASE("Waixing VRC4 loading preserves WRAM and volatile mixed CHR reset poli
                 REQUIRE(session.emulator().read_cpu(0x12U) == 0xC7U);
                 REQUIRE(session.emulator().read_cpu(0x14U) == (battery ? 0xA7U : 0U));
                 REQUIRE(session.emulator().read_cpu(0x15U) == 0U);
-                session.close_rom();
+                REQUIRE(session.close_rom());
                 REQUIRE(std::filesystem::exists(save) == battery);
                 if (battery) {
                     auto persisted =
@@ -2908,7 +2908,7 @@ TEST_CASE("Waixing VRC4 loading preserves WRAM and volatile mixed CHR reset poli
                 REQUIRE(session.emulator().flush_persistent_data());
                 session.adopt_rom(std::move(*prepared));
                 REQUIRE(session.emulator().save_state() == staged);
-                session.close_rom();
+                REQUIRE(session.close_rom());
                 const auto archive_save =
                     storage / "battery" / (core::sha256_hex(core::rom_sha256(bytes)) + ".sav");
                 REQUIRE(std::filesystem::exists(archive_save) == battery);
@@ -2991,7 +2991,7 @@ TEST_CASE("Waixing 253 loading preserves fixed and relocated CHR decoder profile
                     REQUIRE(session.emulator().read_cpu(0x12U) == 0xC7U);
                     REQUIRE(session.emulator().read_cpu(0x14U) == (battery ? 0xA7U : 0U));
                     REQUIRE(session.emulator().read_cpu(0x15U) == 0U);
-                    session.close_rom();
+                    REQUIRE(session.close_rom());
                     REQUIRE(std::filesystem::exists(save) == battery);
                     if (battery) {
                         auto persisted =
@@ -3018,7 +3018,7 @@ TEST_CASE("Waixing 253 loading preserves fixed and relocated CHR decoder profile
                     REQUIRE(session.emulator().flush_persistent_data());
                     session.adopt_rom(std::move(*prepared));
                     REQUIRE(session.emulator().save_state() == staged);
-                    session.close_rom();
+                    REQUIRE(session.close_rom());
                     const auto archive_save =
                         storage / "battery" / (core::sha256_hex(core::rom_sha256(bytes)) + ".sav");
                     REQUIRE(std::filesystem::exists(archive_save) == battery);
@@ -3100,7 +3100,7 @@ TEST_CASE("Pikachu 254 loading preserves protected raw WRAM across archives and 
                 REQUIRE(session.emulator().read_cpu(0x12U) == 0xC7U);
                 REQUIRE(session.emulator().read_cpu(0x14U) == (battery ? 0xA7U : 0U));
                 REQUIRE(session.emulator().read_cpu(0x15U) == (battery ? 0x27U : 0x80U));
-                session.close_rom();
+                REQUIRE(session.close_rom());
                 REQUIRE(std::filesystem::exists(save) == battery);
                 if (battery) {
                     auto persisted =
@@ -3126,7 +3126,7 @@ TEST_CASE("Pikachu 254 loading preserves protected raw WRAM across archives and 
                 REQUIRE(session.emulator().flush_persistent_data());
                 session.adopt_rom(std::move(*prepared));
                 REQUIRE(session.emulator().save_state() == staged);
-                session.close_rom();
+                REQUIRE(session.close_rom());
                 const auto archive_save =
                     storage / "battery" / (core::sha256_hex(core::rom_sha256(bytes)) + ".sav");
                 REQUIRE(std::filesystem::exists(archive_save) == battery);

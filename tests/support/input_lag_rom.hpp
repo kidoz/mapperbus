@@ -6,9 +6,9 @@
 
 namespace mapperbus::tests {
 inline std::filesystem::path input_lag_rom(std::string_view name, bool delayed) {
-// The test helper sends reset and every vblank NMI to $8000. Reset the stack
-// each time. The background is black when released and white while A is down.
-// clang-format off
+    // The test helper sends reset and every vblank NMI to $8000. Reset the stack
+    // each time. The background is black when released and white while A is down.
+    // clang-format off
 constexpr core::Byte kRead[] = {
     0x78, 0xA2, 0xFF, 0x9A,             // SEI, LDX #$FF, TXS
     0x2C, 0x02, 0x20,                   // BIT $2002

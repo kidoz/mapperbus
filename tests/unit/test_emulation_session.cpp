@@ -396,7 +396,7 @@ TEST_CASE("EmulationSession suspends and resumes the audio device with pause sta
     // consistent, or the next open never resumes the device and can stall
     // behind its undrained audio queue.
     session.set_paused(true);
-    session.close_rom();
+    REQUIRE(session.close_rom());
     REQUIRE_FALSE(session.has_cartridge());
     CHECK_FALSE(session.paused());
     CHECK_FALSE(audio_ptr->device_paused);
@@ -431,7 +431,7 @@ TEST_CASE("EmulationSession supports close, region change, and audio settings mu
     REQUIRE(audio_ptr->last_sample_rate == 48000);
     REQUIRE(audio_ptr->last_channels == 2);
 
-    session.close_rom();
+    REQUIRE(session.close_rom());
     REQUIRE_FALSE(session.has_cartridge());
     REQUIRE_FALSE(session.running());
     REQUIRE(session.current_rom_path().empty());
@@ -528,7 +528,7 @@ TEST_CASE("SessionActions exposes GUI-friendly transport and snapshot state", "[
     REQUIRE(actions.snapshot().controller_timing == core::ControllerTiming::RfFamicom);
     REQUIRE(actions.snapshot().controller_wiring == core::ControllerWiring::RfFamicom);
 
-    actions.close_rom();
+    REQUIRE(actions.close_rom());
     REQUIRE_FALSE(actions.snapshot().has_cartridge);
     REQUIRE_FALSE(actions.snapshot().running);
     REQUIRE(actions.snapshot().rom_path.empty());
@@ -1003,7 +1003,7 @@ TEST_CASE("Keyboard Transformer receives host key presses and releases through t
     CHECK_FALSE(host->cartridge_keyboard_active());
     REQUIRE(session.open_rom(path.string()));
     CHECK(host->cartridge_keyboard_active());
-    session.close_rom();
+    REQUIRE(session.close_rom());
     CHECK_FALSE(host->cartridge_keyboard_active());
     std::filesystem::remove(path);
 }
@@ -1098,7 +1098,7 @@ TEST_CASE("Both input profiles drive one microphone and pause preserves its carr
     CHECK_FALSE(session.emulator().microphone_active());
     held->hold(1, platform::InputAction::Microphone);
     REQUIRE(session.step_frame() == TickResult::FrameAdvanced);
-    session.close_rom();
+    REQUIRE(session.close_rom());
     CHECK_FALSE(session.emulator().microphone_active());
 }
 
@@ -1250,7 +1250,7 @@ TEST_CASE("Turbo restarts on session transitions and speed changes", "[app][sess
         REQUIRE(session.open_rom(test_rom_path()));
     }
     SECTION("close and reopen") {
-        session.close_rom();
+        REQUIRE(session.close_rom());
         REQUIRE(session.open_rom(test_rom_path()));
     }
     SECTION("successful load") {
