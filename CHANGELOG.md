@@ -5,6 +5,13 @@ All notable changes to MapperBus are documented in this file.
 The format is based on Keep a Changelog, and this project adheres to Semantic
 Versioning.
 
+## [Unreleased]
+
+### Changed
+
+- Require NodalKit 0.11.0 or later for the GUI and update the bundled and
+  Arch Linux builds to 0.11.0.
+
 ## [0.7.5] - 2027-01-01
 
 ### Changed
@@ -571,7 +578,8 @@ Versioning.
 - Initial release with the emulator core, SDL3 frontend, CPU and GPU FSR
   upscaling, and BlipBuffer-based audio output.
 
-[Unreleased]: https://github.com/kidoz/mapperbus/compare/v0.7.4...HEAD
+[Unreleased]: https://github.com/kidoz/mapperbus/compare/v0.7.5...HEAD
+[0.7.5]: https://github.com/kidoz/mapperbus/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/kidoz/mapperbus/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/kidoz/mapperbus/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/kidoz/mapperbus/compare/v0.7.1...v0.7.2
